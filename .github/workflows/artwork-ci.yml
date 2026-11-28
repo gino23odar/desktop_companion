@@ -1,0 +1,18 @@
+name: Artwork firmware format CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  artwork-format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native artwork codec test
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -Ifirmware/buddy tests/firmware/test_artwork_format.cpp -o /tmp/artwork-format
+          /tmp/artwork-format

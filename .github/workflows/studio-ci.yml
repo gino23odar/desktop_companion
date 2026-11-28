@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/studio/model.test.mjs tests/studio/api.test.mjs
+      - run: node --test tests/studio/model.test.mjs tests/studio/api.test.mjs tests/studio/artwork.test.mjs
   browser:
     name: Studio browser integration (Chromium)
     runs-on: ubuntu-24.04
@@ -33,4 +33,4 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r backend/requirements-dev.txt playwright==1.57.0
       - run: python -m playwright install --with-deps chromium
-      - run: python -m unittest discover -s tests/studio -p test_browser.py -v
+      - run: python -m unittest discover -s tests/studio -p "test_browser*.py" -v
