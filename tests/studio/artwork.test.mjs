@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {encodePack,decodePack,crc32,toBase64,fromBase64,quantize,expand,FRAME_BYTES,MAX_PACK_BYTES} from '../../studio/artwork-model.mjs';
+const frame=new Uint8Array(FRAME_BYTES).fill(0xe0);
+test('CRC32 standard check vector',()=>assert.equal(crc32(new TextEncoder().encode('123456789')),0xcbf43926));
+test('roundtrip and max frame count',()=>{const pack=encodePack(Array(8).fill(frame),250,true);assert.equal(pack.length,MAX_PACK_BYTES);assert.equal(toBase64(pack).length,51216);const p=decodePack(fromBase64(toBase64(pack)));assert.equal(p.frames.length,8);assert.equal(p.duration,250);assert.equal(p.boop,true);assert.deepEqual(p.frames[0],frame);});
+test('reject invalid lengths, checksum, timing and boop',()=>{const p=encodePack([frame],500,false);assert.throws(()=>decodePack(p.slice(0,-1)));p[100]^=1;assert.throws(()=>decodePack(p));assert.throws(()=>encodePack([frame],249,false));assert.throws(()=>encodePack([frame],500,true));assert.throws(()=>fromBase64('!!!'));});
+test('RGB332 quantization and RGB565 preview expansion',()=>{const rgba=new Uint8Array(FRAME_BYTES*4);rgba.set([255,0,0,255,0,255,0,255,0,0,255,255]);assert.deepEqual([...quantize(rgba).slice(0,3)],[224,28,3]);assert.deepEqual(expand(224),[255,0,0,255]);assert.deepEqual(expand(28),[0,255,0,255]);assert.deepEqual(expand(3),[0,0,255,255]);});
+test('Python generated sample pack conforms to browser codec',()=>{const p=decodePack(new Uint8Array(readFileSync(new URL('../../examples/artwork/sleepy_stars.svp',import.meta.url))));assert.equal(p.frames.length,3);assert.equal(p.boop,true);assert.equal(p.duration,750);});
