@@ -1,0 +1,4 @@
+-r ../requirements.txt
+keyring==25.6.0
+pystray==0.19.5; sys_platform == "win32"
+Pillow==11.3.0; sys_platform == "win32"
