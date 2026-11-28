@@ -42,3 +42,7 @@ data/
 # Local credentials
 .env
 .env.*
+
+/build/
+/dist/
+/SvinkaCompanion.spec
