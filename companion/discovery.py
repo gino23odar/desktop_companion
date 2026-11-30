@@ -1,4 +1,4 @@
-"""Choose a USB serial port conservatively; verify identity separately"""
+"""Choose a USB serial port conservatively; verify identity separately."""
 from .config import USB_BRIDGES, BAUD_RATE, READ_TIMEOUT, WRITE_TIMEOUT
 from .protocol import LinkError
 
@@ -21,12 +21,14 @@ def select_port(ports, explicit=None, usb_serial=None):
 
 
 def open_port(device):
+    import os
     import serial
     port = serial.Serial(port=None, baudrate=BAUD_RATE,
                          timeout=READ_TIMEOUT, write_timeout=WRITE_TIMEOUT,
-                         rtscts=False, dsrdtr=False, xonxoff=False)
+                         rtscts=False, dsrdtr=False, xonxoff=False,
+                         exclusive=True if os.name == "posix" else None)
     # Set desired control-line states before opening. Some drivers may
-    # still briefly toggle these lines, resetting the ESP32
+    # still briefly toggle these lines, resetting the ESP32.
     port.dtr = False
     port.rts = False
     port.port = device
