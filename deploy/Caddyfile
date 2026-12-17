@@ -1,0 +1,40 @@
+{
+    admin off
+    servers {
+        timeouts {
+            read_header 10s
+            read_body 15s
+            write 30s
+            idle 60s
+        }
+        max_header_size 16KB
+    }
+}
+
+{$BUDDY_PUBLIC_HOST} {
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+        -Server
+    }
+    @root path /
+    redir @root /studio/ 302
+    @allowed path /studio /studio/* /api/v1/* /api/v2/* /health
+    handle @allowed {
+        reverse_proxy api:8000 {
+            # Direct internet -> Caddy only. Do not trust arbitrary incoming forwarding headers.
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto https
+            header_up -Forwarded
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 20s
+            }
+        }
+    }
+    handle {
+        respond "Not found" 404
+    }
+}

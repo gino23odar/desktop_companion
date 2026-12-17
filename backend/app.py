@@ -12,7 +12,7 @@ from .database import Conflict, Database, NotFound
 from .models import Activation, ActiveMood, Mood
 
 
-def create_app(settings: Settings | None = None):
+def create_app(settings: Settings | None = None, *, production: bool = False):
     settings = settings if settings is not None else Settings.from_env()
     db = Database(settings.db_path)
     admin, reader = make_auth(settings)
@@ -22,7 +22,9 @@ def create_app(settings: Settings | None = None):
         db.initialize()
         yield
 
-    app = FastAPI(title="Desk Buddy API", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Desk Buddy API", version="0.1.0", lifespan=lifespan,
+                  **({"docs_url": None, "redoc_url": None, "openapi_url": None}
+                     if production else {}))
 
     @app.middleware("http")
     async def prevent_cache(request: Request, call_next):
@@ -58,6 +60,11 @@ def create_app(settings: Settings | None = None):
 
     @app.get("/health")
     def health():
+        if production:
+            try:
+                db.active_v2()
+            except Exception:
+                raise HTTPException(503, "Database unavailable") from None
         return {"status": "ok"}
 
     @app.get("/api/v1/moods", response_model=list[Mood], dependencies=[Depends(admin)])
