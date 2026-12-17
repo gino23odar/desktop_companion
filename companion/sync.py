@@ -1,6 +1,8 @@
 """Single-owner synchronization loop; server polling and USB recovery are independent."""
+from collections import deque
 import logging
 import time
+import uuid
 
 from .connection import connect
 from .protocol import DeviceError, LinkError, ProtocolError
@@ -126,6 +128,49 @@ class Synchronizer:
 
 
 class ArtworkSynchronizer(Synchronizer):
+    def __init__(self, *args, share_delivery=False, share_boops=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.share_delivery = share_delivery
+        self.share_boops = share_boops
+        self.remote_current = False
+        self.last_report = None
+        self.last_boop = float('-inf')
+        self.boops = deque(maxlen=8)
+
+    def _fetch(self):
+        super()._fetch()
+        self.remote_current = self.http_delay == POLL_INTERVAL
+        if not self.remote_current:
+            self.boops.clear()
+
+    def event(self, event):
+        super().event(event)
+        if (self.share_boops and self.remote_current and event.get('type') == 'event'
+                and event.get('event') == 'boop' and event.get('source') == 'touch'
+                and self.clock() - self.last_boop >= 1):
+            self.last_boop = self.clock()
+            self.boops.append((self.last_boop, uuid.uuid4().hex))
+
+    def _report(self, path, payload):
+        try:
+            self.remote.report(path, payload)
+            return True
+        except RemoteError:
+            # Older servers and unavailable networks never interrupt mood sync.
+            LOG.debug('Optional device reporting unavailable')
+            return False
+
+    def step(self):
+        super().step()
+        if self.client is None:
+            self.boops.clear()
+            self.last_report = None
+        if self.remote_current and self.boops:
+            recorded, ident = self.boops.popleft()
+            # Never upload a backlog of touches after an outage or reconnection.
+            if self.clock() - recorded <= 10:
+                self._report('/api/v1/boops', {'event_id': ident})
+
     def _reconcile(self):
         if self.desired is None:
             return
@@ -152,6 +197,11 @@ class ArtworkSynchronizer(Synchronizer):
         self.dirty = False
         self.next_check = self.clock() + RECONCILE_INTERVAL
         self.next_ping = self.clock() + HEARTBEAT
+        if self.share_delivery and self.remote_current:
+            receipt = {'revision': self.desired['revision'], 'published_at': self.desired['published_at'],
+                       'status': 'primitive_fallback' if art is not None and (type(capability) is not int or capability != 1) else 'verified'}
+            if receipt != self.last_report and self._report('/api/v1/delivery', receipt):
+                self.last_report = receipt
 
 
 def run_sync(settings, **options):

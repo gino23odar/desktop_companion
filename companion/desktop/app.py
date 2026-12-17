@@ -38,6 +38,8 @@ class App:
         self.selector = tk.StringVar()
         self.token = tk.StringVar()
         self.auto = tk.BooleanVar()
+        self.share_delivery = tk.BooleanVar(value=False)
+        self.share_boops = tk.BooleanVar(value=False)
         self.status = tk.StringVar(value='Paused')
         self.build()
         self.root.protocol('WM_DELETE_WINDOW', self.hide_or_quit)
@@ -48,6 +50,8 @@ class App:
                 self.url.set(self.settings.url)
                 self.mode.set(self.settings.mode)
                 self.selector.set(self.settings.selector)
+                self.share_delivery.set(self.settings.share_delivery)
+                self.share_boops.set(self.settings.share_boops)
                 self.notice.set('Saved configuration loaded.')
         except SettingsError as exc:
             self.notice.set(str(exc))
@@ -56,6 +60,8 @@ class App:
         except (OSError, ValueError):
             self.notice.set('Could not read login startup status.')
         self.selector_state()
+        self.sharing_origin = self.url.get().strip().rstrip('/')
+        self.url.trace_add('write', self.origin_changed)
         self.start_tray()
         if self.settings:
             self.start_sync()
@@ -68,7 +74,7 @@ class App:
 
     def build(self):
         self.root.title('Svinka Companion')
-        self.root.minsize(460, 500)
+        self.root.minsize(460, 570)
         outer = ttk.Frame(self.root, padding=18)
         outer.pack(fill='both', expand=True)
         ttk.Label(outer, text='Svinka Companion', font=('TkDefaultFont', 18, 'bold')).pack(anchor='w')
@@ -100,15 +106,27 @@ class App:
         ttk.Label(settings, text='Port / USB serial').grid(row=4,column=0,sticky='w',pady=3)
         self.selector_entry=ttk.Entry(settings,textvariable=self.selector)
         self.selector_entry.grid(row=4,column=1,sticky='ew',pady=3)
+        self.delivery_check=ttk.Checkbutton(settings,text='Share verified delivery with the sender',variable=self.share_delivery)
+        self.delivery_check.grid(row=5,column=0,columnspan=2,sticky='w',pady=3)
+        self.boops_check=ttk.Checkbutton(settings,text='Share physical touchscreen boops with the sender',variable=self.share_boops)
+        self.boops_check.grid(row=6,column=0,columnspan=2,sticky='w',pady=3)
+        ttk.Label(settings,text='Optional. Boops send only a random event ID; the server records its receipt time.',wraplength=365).grid(row=7,column=0,columnspan=2,sticky='w')
         self.save_button=ttk.Button(settings,text='Save settings',command=self.save)
-        self.save_button.grid(row=5,column=0,sticky='w',pady=7)
+        self.save_button.grid(row=8,column=0,sticky='w',pady=7)
         self.forget_button=ttk.Button(settings,text='Forget connection',command=self.forget)
-        self.forget_button.grid(row=5,column=1,sticky='e',pady=7)
+        self.forget_button.grid(row=8,column=1,sticky='e',pady=7)
         self.startup_check=ttk.Checkbutton(outer,text='Start automatically at login',variable=self.auto,command=self.change_startup)
         self.startup_check.pack(anchor='w',pady=8)
         if not startup.supported(): self.startup_check.state(['disabled'])
         ttk.Label(outer,textvariable=self.notice,wraplength=420,justify='left').pack(anchor='w',fill='x',pady=(4,0))
         ttk.Label(outer,text=f'Logs: {self.directory / "companion.log"}',wraplength=420,foreground='#666666').pack(anchor='w',pady=(8,0))
+
+    def origin_changed(self, *_):
+        origin = self.url.get().strip().rstrip('/')
+        if origin != self.sharing_origin:
+            self.share_delivery.set(False)
+            self.share_boops.set(False)
+            self.sharing_origin = origin
 
     def selector_state(self):
         if self.mode.get()=='auto':
@@ -127,7 +145,8 @@ class App:
     def save(self):
         if self.running() or self.quitting: return
         try:
-            self.settings, warning = self.ensure_store().save(self.url.get(), self.mode.get(), self.selector.get(), self.token.get())
+            self.settings, warning = self.ensure_store().save(self.url.get(), self.mode.get(), self.selector.get(), self.token.get(),
+                share_delivery=self.share_delivery.get(), share_boops=self.share_boops.get())
             self.token.set('')
             self.url.set(self.settings.url)
             self.notice.set(warning or 'Settings saved. Select Start / Resume to connect.')
@@ -142,6 +161,8 @@ class App:
         try:
             self.ensure_store().forget()
             self.settings = None
+            self.share_delivery.set(False)
+            self.share_boops.set(False)
             self.token.set('')
             self.notice.set('Local connection forgotten. Artwork on Svinka remains installed.')
         except SettingsError as exc: self.notice.set(str(exc))
@@ -152,7 +173,8 @@ class App:
             store = self.ensure_store()
             self.settings = store.load()
             if self.settings is None: raise SettingsError('Save a server origin and device token first.')
-            if (self.url.get().strip().rstrip('/') != self.settings.url or self.mode.get() != self.settings.mode or self.selector.get().strip() != self.settings.selector or self.token.get()):
+            if (self.url.get().strip().rstrip('/') != self.settings.url or self.mode.get() != self.settings.mode or self.selector.get().strip() != self.settings.selector or self.token.get()
+                    or self.share_delivery.get() != self.settings.share_delivery or self.share_boops.get() != self.settings.share_boops):
                 raise SettingsError('Save your edited settings before starting.')
             self.worker = Worker(store.remote(self.settings), self.settings.options())
             self.worker.start()
@@ -231,7 +253,7 @@ class App:
             self.status.set(f'{phase}\nServer: {s.remote}\nUSB: {s.usb}\nDesired revision: {s.revision if s.revision is not None else "—"}\nDelivery: {s.delivery}')
         else: self.status.set('Paused\nServer: Not checked\nUSB: Disconnected\nDelivery: Not verified')
         editable=not active and not self.quitting
-        for widget in (self.url_entry,self.token_entry,self.save_button,self.forget_button,self.start_button): widget.configure(state='normal' if editable else 'disabled')
+        for widget in (self.url_entry,self.token_entry,self.save_button,self.forget_button,self.start_button,self.delivery_check,self.boops_check): widget.configure(state='normal' if editable else 'disabled')
         self.mode_entry.configure(state='readonly' if editable else 'disabled')
         self.selector_entry.configure(state='normal' if editable and self.mode.get()!='auto' else 'disabled')
         self.pause_button.configure(state='normal' if active and not self.worker.stop.is_set() else 'disabled')

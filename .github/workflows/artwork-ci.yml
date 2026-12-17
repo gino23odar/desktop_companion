@@ -1,7 +1,7 @@
 name: Artwork firmware format CI
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/production-deployment]
   push:
     branches: [main]
   workflow_dispatch:

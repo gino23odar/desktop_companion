@@ -111,3 +111,86 @@ class ArtworkTests(unittest.TestCase):
 
 class NoneCache:
     def load(self):return None
+
+class ReportingTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import Mock
+        self.t=tempfile.TemporaryDirectory();self.addCleanup(self.t.cleanup)
+        self.cache=ArtworkCache(Path(self.t.name)/'cache.json','http://127.0.0.1:8000')
+        self.now=0
+        self.remote=Mock();self.remote.fetch.return_value=PUB
+        self.device=FakeDevice()
+
+    def sync(self, **options):
+        return ArtworkSynchronizer(self.remote,self.cache,connector=lambda **kw:self.device,clock=lambda:self.now,**options)
+
+    def test_sharing_disabled_by_default(self):
+        sync=self.sync();sync.step();sync.event({'type':'event','event':'boop','source':'touch'});sync.step()
+        self.remote.report.assert_not_called()
+
+    def test_verified_artwork_receipt_deduplication(self):
+        sync=self.sync(share_delivery=True);sync.step()
+        self.assertEqual(self.device.raw,RAW)
+        self.remote.report.assert_called_once_with('/api/v1/delivery',{'revision':2,'published_at':PUB['published_at'],'status':'verified'})
+        self.now=16;sync.step();self.remote.report.assert_called_once()
+
+    def test_no_receipt_for_failed_usb_readback(self):
+        self.device.fail_chunk=True;sync=self.sync(share_delivery=True);sync.step()
+        self.remote.report.assert_not_called()
+        self.now=3;sync.step();self.remote.report.assert_called_once()
+
+    def test_legacy_fallback_report(self):
+        self.device.identity={};sync=self.sync(share_delivery=True);sync.step()
+        self.assertEqual(self.remote.report.call_args.args[1]['status'],'primitive_fallback')
+
+    def test_boop_only_physical_and_throttled(self):
+        sync=self.sync(share_boops=True);sync.step()
+        sync.event({'type':'event','event':'boop','source':'remote'})
+        self.remote.report.assert_not_called()
+        for _ in range(3):sync.event({'type':'event','event':'boop','source':'touch'})
+        sync.step();self.remote.report.assert_called_once()
+        path,payload=self.remote.report.call_args.args
+        self.assertEqual(path,'/api/v1/boops');self.assertEqual(set(payload),{'event_id'});self.assertRegex(payload['event_id'],r'^[0-9a-f]{32}$')
+        self.now=2;sync.event({'type':'event','event':'boop','source':'touch'});sync.step();self.assertEqual(self.remote.report.call_count,2)
+
+    def test_outage_does_not_queue_touch_or_confirm_cached_state(self):
+        from companion.remote import RemoteError
+        self.cache.save(PUB);self.remote.fetch.side_effect=RemoteError('offline')
+        sync=self.sync(share_delivery=True,share_boops=True);sync.step();sync.event({'type':'event','event':'boop','source':'touch'});sync.step();self.remote.report.assert_not_called()
+        self.remote.fetch.side_effect=None;self.now=16;sync.step()
+        self.remote.report.assert_called_once();self.assertEqual(self.remote.report.call_args.args[0],'/api/v1/delivery')
+
+    def test_optional_endpoint_failure_preserves_delivery(self):
+        from companion.remote import RemoteError
+        self.remote.report.side_effect=RemoteError('API HTTP 404');sync=self.sync(share_delivery=True);sync.step()
+        self.assertEqual(self.device.raw,RAW);self.assertFalse(sync.dirty)
+        self.now=16;self.remote.report.side_effect=None;sync.step();self.assertEqual(self.remote.report.call_count,2)
+
+class ReportingTransportTests(unittest.TestCase):
+    def test_post_authorized_and_redirect_not_followed(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import threading
+        import json
+        from companion.remote import RemoteError
+        seen=[];redirect=[False]
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.append((self.path,self.headers.get('Authorization'),json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+                if redirect[0]:
+                    self.send_response(307);self.send_header('Location','/unintended')
+                else:self.send_response(204)
+                self.end_headers()
+            def log_message(self,*args):pass
+        server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:
+            url=f'http://127.0.0.1:{server.server_port}'; token='d'*43
+            remote=ArtworkRemote(RemoteSettings(url,token,Path('unused.json')))
+            payload={'event_id':'1'*32};remote.report('/api/v1/boops',payload)
+            self.assertEqual(seen,[('/api/v1/boops','Bearer '+token,payload)])
+            redirect[0]=True
+            with self.assertRaises(RemoteError):remote.report('/api/v1/boops',payload)
+            self.assertEqual(len(seen),2);self.assertTrue(all(p[0]=='/api/v1/boops' for p in seen))
+            with self.assertRaises(ValueError):remote.report('/unintended',payload)
+            self.assertEqual(len(seen),2)
+        finally:server.shutdown();server.server_close();thread.join(2)

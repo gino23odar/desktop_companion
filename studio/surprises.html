@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Svinka Surprises</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./surprises.css"><script type="module" src="./surprises.mjs"></script></head>
+<body><header class="top"><div><h1>Svinka Surprises<span>.</span></h1><p><a href="./">Mood studio</a> · <a href="./artwork.html">Artwork workshop</a></p></div></header>
+<main><section class="panel auth"><div><h2>Connect</h2><p>Use your administrative token. It stays in this tab's memory.</p></div><form id="login" autocomplete="off"><label for="token">Admin token</label><div class="inline"><input id="token" type="password" required autocomplete="off"><button>Connect</button></div></form><button id="logout" class="secondary" hidden>Disconnect</button></section>
+<p id="status" role="status" aria-live="polite">Connect to schedule a surprise.</p>
+<div id="workspace" hidden>
+<div class="surprise-grid">
+<section class="panel"><h2>Schedule a surprise</h2><form id="schedule-form"><label for="kind">Type</label><select id="kind"><option value="mood">Mood</option><option value="artwork">Artwork</option></select><label for="target">Saved design</label><select id="target" required></select><label for="publish-at">Publish on (your local time)</label><input id="publish-at" type="datetime-local" required><small id="zone"></small><p class="note">Runs once on the server, even when your PC is off. If Svinka is offline, she receives the current publication when she reconnects.</p><div class="actions"><button id="schedule" type="submit">Schedule surprise</button></div></form></section>
+<section class="panel"><div class="section-head"><h2>Scheduled surprises</h2><button id="refresh" class="secondary" type="button">Refresh</button></div><div id="schedules" class="records"></div></section>
+<section class="panel"><h2>Delivery</h2><p id="delivery" class="delivery">—</p><p class="note">A receipt confirms a USB readback at the displayed time, not that she saw the screen. Sharing is optional in the companion.</p></section>
+<section class="panel"><div class="section-head"><h2>Boop inbox</h2><button id="clear" class="danger" type="button">Clear inbox</button></div><p id="boop-notice" role="status" aria-live="polite"></p><div id="boops" class="records"></div><p class="note">Only shared physical touches appear here. Svinka's recipient can disable sharing locally at any time.</p></section>
+</div></div></main></body></html>
