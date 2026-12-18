@@ -30,3 +30,38 @@ class GuiTests(unittest.TestCase):
             finally:
                 try: root.destroy()
                 except tk.TclError: pass
+
+    def test_pairing_starts_sync_without_sharing(self):
+        import tkinter as tk
+        import time
+        from companion.desktop.app import App
+        from test_desktop import Vault
+        vault = Vault()
+        token = 'sv1_' + 'a' * 32 + '_' + 'b' * 64
+        with tempfile.TemporaryDirectory() as tmp, patch('companion.desktop.app.NativeVault', return_value=vault), \
+                patch.object(App, 'start_tray'), patch.object(App, 'start_sync') as start, \
+                patch('companion.desktop.app.messagebox.askyesno') as confirm, \
+                patch('companion.desktop.app.redeem', return_value=token) as redeem:
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                app = App(root, Path(tmp))
+                app.invite.set('SVINKA1 https://buddy.example.org ' + 'a'*32)
+                confirm.return_value = False
+                app.pair()
+                redeem.assert_not_called()
+                confirm.return_value = True
+                app.pair()
+                deadline = time.monotonic() + 3
+                while app.pairing and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(.01)
+                self.assertEqual(app.invite.get(), '')
+                start.assert_called_once()
+                self.assertEqual(app.tabs.select(), str(app.home))
+                self.assertEqual(app.settings.url, 'https://buddy.example.org')
+                self.assertFalse(app.settings.share_boops or app.settings.share_delivery)
+                self.assertEqual(app.store.remote(app.settings).token, token)
+                self.assertNotIn(token, app.store.path.read_text())
+            finally:
+                root.destroy()

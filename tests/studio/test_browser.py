@@ -11,6 +11,7 @@ import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from backend.app import create_app
 from backend.config import Settings
+from companion.desktop.pairing import PairingError, parse_invite, redeem
 
 ADMIN = 'a'*43
 DEVICE = 'd'*43
@@ -50,6 +51,18 @@ class BrowserTests(unittest.TestCase):
                         expect(page.locator('#published-id')).to_have_text('idle')
                         expect(page.locator('#revision')).to_have_text('Rev 1')
                         expect(page.locator('#token')).to_have_value('')
+                        page.locator('#pairing summary').click()
+                        page.locator('#pair-create').click()
+                        expect(page.locator('#pair-code')).to_be_visible()
+                        invite = parse_invite(page.locator('#pair-code').input_value())
+                        self.assertEqual(invite.url, url)
+                        self.assertNotIn(redeem(invite), (DEVICE, ADMIN))
+                        with self.assertRaises(PairingError):
+                            redeem(invite)
+                        page.locator('#pair-cancel').click()
+                        expect(page.locator('#pair-code')).to_be_hidden()
+                        expect(page.locator('#pair-code')).to_have_value('')
+                        page.locator('#pairing summary').click()
                         page.locator('#new').click()
                         page.locator('#mood-id').fill('studio_test')
                         page.locator('#eyes').select_option('happy')

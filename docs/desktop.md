@@ -1,12 +1,26 @@
-# Svinka Companion Desktop — PR-12
+# Svinka Companion Desktop
 
-## Scope and platform decisions
+## Pair a new PC
 
-The desktop app wraps PR-11's existing `ArtworkSynchronizer`. It does not start a backend, change API endpoints, install drivers, flash firmware, or modify the enclosure. It uses the same protocol, discovery, artwork and fallback behavior. It must have an existing configured server and its **device** token; internet hosting uses [secure deployment](deployment.md). Windows has a Tk settings/status window and pystray Win32 tray; Linux uses a visible Tk window (no Linux tray in this release). Startup at login is opt-in and available only in packaged builds. Installing the app never registers autostart by itself. Pause is for the current process, not a persistent setting: a later launch resumes synchronization using saved credentials. Exit closes USB and stops the app until it is launched again.
+1. Install the Windows package or launch the Linux app, then connect Svinka with a USB data cable. Close any Serial Monitor using the port.
+2. On the sender's PC open the deployed **HTTPS** Studio at `/studio/`, sign in as administrator and expand **Pair a PC** below the published preview. Choose **Create setup code** and **Copy code**. Send the whole line privately. A loopback address such as `127.0.0.1` works only for testing on the same PC.
+3. On the recipient's PC paste the line under **Pair a PC** and choose **Pair and connect**. Verify that the address in the confirmation dialog is the expected server before agreeing. The app automatically saves a device credential in the operating system vault and starts USB discovery.
+4. In **Connection** check Server, USB and Delivery. Publish a mood from Studio and check the desired revision and verified readback. A verified readback refers to the last check.
+5. To change USB selection or opt into reporting, use **Pause → Settings → Save settings → Start / Resume**. Startup at login is separate and optional in packaged builds.
+
+Pairing replaces the local connection and resets USB selection to automatic and both sharing options to off. Existing installations resume with their saved settings until explicitly paired again. The manual device-token flow still works with older servers. No ESP32 firmware changes are required.
+
+### Code lifetime and revocation
+
+- A setup code grants device access to whoever redeems it first. Keep it private and clear the clipboard after use. The single server worker stores only a digest and a five-minute monotonic deadline in memory. Issuing another code, cancelling, or restarting invalidates the pending code. Closing Studio clears the field locally but does not cancel the server invitation. Select **Cancel unused code** to invalidate it immediately.
+- Redeeming uses an authorization header and consumes the invitation once. If a response is lost or the vault is locked, fix the issue and generate a fresh code. No setup code or secret goes into a URL, log message or settings file.
+- Each redemption produces a new device-scoped credential authenticated with the configured device key. Paired devices can fetch publications and submit the same optional reports as manually configured devices. The server never returns either configured bearer token. Credentials survive restarts. There is no individual server-side revocation. [Rotate the device token](deployment.md) to revoke all paired credentials and the old manual token together, then pair again. Forgetting a connection affects only that PC.
+
+Windows uses a Tk window and a tray icon. Linux uses a window. Pause lasts until the next launch. Exit stops sync. The app needs a running backend and does not install USB drivers or flash firmware.
 
 ## Source run — Windows PowerShell
 
-From repo root after merging PR-11 and creating `feature/pr-12-desktop-distribution`, copy the archive contents into the repository. Stop any CLI companion (`Ctrl+C`) and Arduino Serial Monitor. Keep the existing backend running. Activate your existing `.venv`, install the desktop-only dependencies, then launch:
+From the repository root, stop any CLI companion (`Ctrl+C`) and Arduino Serial Monitor. Keep the existing backend running. Activate your existing `.venv`, install the desktop-only dependencies, then launch:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -21,7 +35,7 @@ python -m companion.desktop
 $env:BUDDY_DEVICE_TOKEN | Set-Clipboard
 ```
 
-In the app, enter `http://127.0.0.1:8000`, paste the device token, leave USB discovery `auto`, and click **Save settings**, then **Start / Resume**. Clear the clipboard (`Set-Clipboard -Value ' '`). Select `port` and enter `COM5` if auto discovery is ambiguous (use the currently assigned port). Alternatively select `serial` for a known CP210x USB serial number. Open Studio at `http://127.0.0.1:8000/studio/` or `/studio/artwork.html` and authenticate there separately using the admin token. Publish a mood or artwork. The app status reports desired revision and last verified readback, not live video or a guarantee of current display state.
+For manual setup, open **Settings** and enter `http://127.0.0.1:8000`, paste the device token, leave USB discovery `auto`, and click **Save settings**, then **Start / Resume**. Clear the clipboard (`Set-Clipboard -Value ' '`). Select `port` and enter `COM5` if auto discovery is ambiguous (use the currently assigned port). Alternatively select `serial` for a known CP210x USB serial number. Open Studio at `http://127.0.0.1:8000/studio/` or `/studio/artwork.html` and authenticate there separately using the admin token. Publish a mood or artwork. The app status reports desired revision and last verified readback, not live video or a guarantee of current display state.
 
 You cannot point another PC at this loopback address to reach your own computer. It points to the recipient's own computer. Do not expose the local HTTP service or weaken transport validation; Follow [secure deployment](deployment.md) to supply a reachable HTTPS origin.
 
@@ -34,7 +48,11 @@ python -m pip install -r companion/desktop/requirements-build.txt
 .\packaging\windows\build.ps1
 ```
 
-Expected output: `dist/installer/SvinkaCompanion-Setup.exe`. The script builds a PyInstaller one-directory windowed app, checks the frozen dependency imports, then compiles the installer. Run the installer, launch the Start Menu entry, configure as above. Installation is per-user and does not require administrator privileges. Exit any previous instance before upgrading/uninstalling. The unsigned installer/executable may prompt Windows SmartScreen; do not bypass security controls blindly. Verify the source and CI provenance before trusting it. Code signing and automatic updates are outside this PR. No Python installation is needed on the recipient's PC after installation.
+Expected output: `dist/installer/SvinkaCompanion-Setup.exe`. The script builds a PyInstaller one-directory windowed app, checks the frozen dependency imports, then compiles the installer. Run the installer, launch the Start Menu entry, configure as above. Installation is per-user and does not require administrator privileges. Exit any previous instance before upgrading/uninstalling. The unsigned installer/executable may prompt Windows SmartScreen; do not bypass security controls blindly. Verify the source and CI provenance before trusting it. For a manual upgrade, compare the installer with the SHA-256 printed in the build log for the trusted commit. The artifact includes a checksum file for transfer checks. A checksum packaged beside an executable alone cannot establish its origin. Automatic updates and code signing are not enabled.
+
+```powershell
+(Get-FileHash -Algorithm SHA256 -Path .\SvinkaCompanion-Setup.exe).Hash
+``` No Python installation is needed on the recipient's PC after installation.
 
 For a build without installer, the entire `dist/SvinkaCompanion/` folder is required; the executable alone will not work. Startup entries refer to the executable's installed path, so enable startup only from the stable installation.
 
@@ -93,8 +111,6 @@ Remove-Item Env:SVINKA_GUI_TEST
 
 Linux headless CI: `SVINKA_GUI_TEST=1 xvfb-run -a python -m unittest discover -s tests/desktop -v`.
 
-Actual environment results: 19 desktop tests (including Tk with Xvfb), 67 companion tests, 40 backend tests, 20 JS tests passed = 146. Python 3.13.5 Linux; Node 22.16.0. Syntax checks for Python and Linux shell scripts. Test vault is fake; no new physical ESP32 or browser test, no native Windows registry/tray test, no actual installer/frozen build in this environment (dependencies and Windows unavailable). The build workflows and native integration require CI and physical tests.
-
 ## Manual acceptance
 
 1. Install Windows package using a standard user, launch without Python in PATH. First run prompts for settings; no startup entry by default.
@@ -104,21 +120,6 @@ Actual environment results: 19 desktop tests (including Tk with Xvfb), 67 compan
 5. Enter invalid token, confirm authentication failure without token in logs. Replace with proper token. Check settings JSON has no raw token. Change origin, confirm new token required and old cache not reused.
 6. From installed app, enable startup, sign out/in, verify tray starts and reconnects; disable startup, sign out/in, confirm no auto launch. Confirm uninstall removes login entry. Test Forget connection before uninstall if desired.
 7. On Linux, build/install the tarball, test menu launch, keyring, USB, sync, minimize, close, login startup and uninstall. Verify actual Linux desktop support and dependencies.
-
-## README / gitignore manual edits
-
-Add a README section linking `docs/desktop.md`, with `python -m companion.desktop` as the developer launch command, and GitHub Actions artifact instructions. List Windows installer, Linux tarball, OS credential storage, optional startup and tray as implemented subject to platform validation. Keep internet deployment and interactive features planned.
-
-Append if not already ignored (preserve existing rules):
-
-```gitignore
-/build/
-/dist/
-/SvinkaCompanion.spec
-```
-
-Do not commit executables, settings, tokens, local logs, cache or virtual environments. Packaging source and docs are committed; output binaries are CI artifacts.
-
 
 ## Optional interaction sharing
 

@@ -32,10 +32,23 @@
             <div class="actions"><button id="save" type="submit">Save mood</button><button id="publish" type="button" class="publish">Publish saved mood</button><button id="duplicate" class="secondary" type="button">Duplicate</button><button id="delete" class="danger" type="button">Delete</button></div>
           </form>
         </section>
-        <aside class="panel published"><div class="section-head"><h2>Published</h2><span id="revision" class="pill">—</span></div><div class="screen"><canvas id="published-preview" width="320" height="240" role="img" aria-label="Published mood preview"></canvas></div><h3 id="published-id">—</h3><p id="published-message"></p><small id="published-time"></small><p class="note">Published means stored on the server, not confirmed delivered. The companion applies it on its next successful sync.</p></aside>
+        <aside class="panel published"><div class="section-head"><h2>Published</h2><span id="revision" class="pill">—</span></div><div class="screen"><canvas id="published-preview" width="320" height="240" role="img" aria-label="Published mood preview"></canvas></div><h3 id="published-id">—</h3><p id="published-message"></p><small id="published-time"></small><p class="note">Published means stored on the server, not confirmed delivered. The companion applies it on its next successful sync.</p>
+          <details id="pairing">
+            <summary>Pair a PC</summary>
+            <p>Send a private, single-use setup code to Companion. Creating a code replaces any unused one.</p>
+            <div class="actions"><button id="pair-create" type="button">Create setup code</button>
+              <button id="pair-cancel" class="secondary" type="button">Cancel unused code</button></div>
+            <div id="pair-current" hidden>
+              <label for="pair-code">Setup code</label>
+              <input id="pair-code" readonly autocomplete="off" spellcheck="false">
+              <small id="pair-time"></small>
+              <button id="pair-copy" class="secondary wide" type="button">Copy code</button>
+            </div>
+          </details>
+        </aside>
       </div>
     </div>
   </main>
-  <footer>Svinka Studio · PR-11 · Firmware protocol v1</footer>
+  <footer>Svinka Studio · Firmware protocol v1</footer>
 </body>
 </html>
