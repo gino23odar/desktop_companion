@@ -96,10 +96,17 @@ async function refresh(catalog = false) {
   updateInbox(boops);
 }
 
+function setSending(value) {
+  busy = value;
+  for (const control of document.querySelectorAll('#favorites button, #send button, #refresh')) {
+    control.disabled = value;
+  }
+}
+
 async function send(design) {
   if (busy || !api) return;
   const session = api;
-  busy = true;
+  setSending(true);
   ++sequence;
   let sent = false;
   try {
@@ -115,7 +122,7 @@ async function send(design) {
     await refresh();
   } catch (error) {
     if (session === api) status(sent ? 'Sent. Refresh to check delivery.' : error.message);
-  } finally { if (session === api) busy = false; }
+  } finally { if (session === api) setSending(false); }
 }
 
 el('send').onsubmit = event => {
@@ -154,7 +161,8 @@ el('login').onsubmit = async event => {
 
 el('logout').onclick = () => {
   api = known = null;
-  alerts = busy = false;
+  alerts = false;
+  setSending(false);
   ++sequence;
   el('login').hidden = false;
   el('dashboard').hidden = el('logout').hidden = true;

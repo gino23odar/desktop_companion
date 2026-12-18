@@ -91,6 +91,8 @@ class PhoneTests(unittest.TestCase):
             expect(self.loc('#status')).to_contain_text('Published')
             expect(self.loc('#note')).to_have_value('')
             expect(self.loc('#message')).to_have_text('Miss you')
+        # Allow the post-send receipt and inbox refresh to finish before a new touch.
+        expect(self.loc('#submit')).to_be_enabled()
         posted = self.page.request.post(self.url.split('/studio/')[0] + '/api/v1/boops',
                                         headers={'Authorization': 'Bearer ' + 'd'*43},
                                         data={'event_id': 'f'*32})
