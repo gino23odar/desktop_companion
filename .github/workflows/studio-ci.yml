@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/studio/model.test.mjs tests/studio/api.test.mjs tests/studio/artwork.test.mjs
+      - run: node --test tests/studio/model.test.mjs tests/studio/api.test.mjs tests/studio/artwork.test.mjs tests/studio/timeline.test.mjs
   browser:
     name: Studio browser integration (Chromium)
     runs-on: ubuntu-24.04
