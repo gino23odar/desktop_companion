@@ -67,6 +67,14 @@ Open **Animation editor** from the mood studio or go to `/studio/artwork.html`. 
 
 ## Sample artwork
 
+[Cloud-Nap.svp](../examples/artwork/Cloud-Nap.svp) is the editable starter in Studio. It has four sleeping frames and a touch reaction. To preview it over USB, pause desktop synchronization, then run the following from the repository root.
+
+```powershell
+python -m companion art-load examples/artwork/Cloud-Nap.svp
+```
+
+Tap the screen to wake Svinka. Resuming synchronization restores the active server publication. To keep Cloud Nap, save and publish it in Studio.
+
 `examples/artwork/sleepy_stars.svp` contains two sleeping loop frames and a third boop frame, interval 750 ms. Source PNGs are provided. This is original simple sample pixel art designed for this project, not a third-party sprite pack.
 
 ## Acceptance

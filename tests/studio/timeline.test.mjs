@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {History, blank, colorByte, colorHex, collection, makePackId, stroke, flood, edit, loopLength} from '../../studio/timeline.mjs';
 import {inspectGif, timing} from '../../studio/artwork-import.mjs';
@@ -69,7 +70,10 @@ test('collections preserve existing IDs and the firmware ID budget', () => {
 });
 test('Cloud Nap round-trips through the existing firmware codec', () => {
   const s = cloudNap();
-  const out = decodePack(encodePack(s.frames, s.duration, s.boop));
+  const encoded = encodePack(s.frames, s.duration, s.boop);
+  const sample = readFileSync(new URL('../../examples/artwork/Cloud-Nap.svp', import.meta.url));
+  assert.deepEqual(encoded, new Uint8Array(sample));
+  const out = decodePack(encoded);
   assert.deepEqual(out.frames, s.frames);
   assert.equal(loopLength(out), 4);
   assert.notDeepEqual(out.frames[0], out.frames.at(-1));
