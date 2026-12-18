@@ -27,7 +27,8 @@ def verify(path):
     with closing(open_readonly(path)) as conn:
         if conn.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
             raise ValueError('SQLite integrity check failed')
-        if conn.execute('PRAGMA user_version').fetchone()[0] != SCHEMA_VERSION:
+        version = conn.execute('PRAGMA user_version').fetchone()[0]
+        if version not in (2, SCHEMA_VERSION):
             raise ValueError('Unsupported backup schema; migrate with the existing application first')
         conn.row_factory = sqlite3.Row
         for row in conn.execute('SELECT id, definition FROM moods'):
@@ -41,6 +42,21 @@ def verify(path):
         state = Database(path)._active_v2(conn)
         if state['artwork'] is not None:
             validate_artwork(state['artwork'])
+        if version == 3:
+            from .interactions import ScheduleRequest, DeliveryRequest, BoopRequest, timestamp
+            for row in conn.execute('SELECT * FROM scheduled_publications'):
+                ScheduleRequest(kind=row['kind'], target_id=row['target_id'], publish_at=row['publish_at'])
+                timestamp(row['created_at'])
+                if row['status'] == 'pending':
+                    table = 'moods' if row['kind'] == 'mood' else 'artworks'
+                    if not conn.execute(f'SELECT 1 FROM {table} WHERE id=?', (row['target_id'],)).fetchone():
+                        raise ValueError('Pending schedule target missing')
+            for row in conn.execute('SELECT * FROM delivery_receipt'):
+                DeliveryRequest(revision=row['revision'], published_at=row['published_at'], status=row['status'])
+                timestamp(row['verified_at'])
+            for row in conn.execute('SELECT * FROM boop_events'):
+                BoopRequest(event_id=row['event_id'])
+                timestamp(row['received_at'])
     return True
 
 

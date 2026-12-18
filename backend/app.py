@@ -1,4 +1,5 @@
 """Local development API. Run with uvicorn backend.app:create_app --factory."""
+import asyncio
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,17 +11,25 @@ from .artwork_api import install_artwork_routes
 from .config import Settings
 from .database import Conflict, Database, NotFound
 from .models import Activation, ActiveMood, Mood
+from .interactions import Interactions, install_interaction_routes, scheduler
 
 
 def create_app(settings: Settings | None = None, *, production: bool = False):
     settings = settings if settings is not None else Settings.from_env()
     db = Database(settings.db_path)
     admin, reader = make_auth(settings)
+    interactions = Interactions(db)
 
     @asynccontextmanager
     async def lifespan(_app):
         db.initialize()
-        yield
+        stop = asyncio.Event()
+        task = asyncio.create_task(scheduler(interactions, stop))
+        try:
+            yield
+        finally:
+            stop.set()
+            await task
 
     app = FastAPI(title="Desk Buddy API", version="0.1.0", lifespan=lifespan,
                   **({"docs_url": None, "redoc_url": None, "openapi_url": None}
@@ -99,6 +108,7 @@ def create_app(settings: Settings | None = None, *, production: bool = False):
         return db.activate(selection.mood_id)
 
     install_artwork_routes(app, db, admin, reader)
+    install_interaction_routes(app, interactions, admin, reader)
     studio_path = Path(__file__).resolve().parent.parent / "studio"
     app.mount("/studio", StaticFiles(directory=studio_path, html=True), name="studio")
     return app

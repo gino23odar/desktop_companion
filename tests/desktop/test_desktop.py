@@ -68,6 +68,18 @@ class SettingsTests(unittest.TestCase):
     def test_strict_schema(self):
         s=self.save(); obj=s.json(); obj['token']=TOKEN
         with self.assertRaises(SettingsError): Settings.parse(obj)
+    def test_schema1_migrates_with_sharing_disabled(self):
+        saved=self.save(); old={'schema':1,'url':saved.url,'mode':saved.mode,'selector':saved.selector,'credential_id':saved.credential_id}
+        self.store.path.write_text(json.dumps(old)); restored=self.store.load()
+        self.assertFalse(restored.share_delivery); self.assertFalse(restored.share_boops)
+        self.assertEqual(restored.json()['schema'],2)
+    def test_sharing_preferences_are_explicit(self):
+        saved,_=self.store.save(URL,'auto','',TOKEN,share_delivery=True,share_boops=True)
+        self.assertTrue(self.store.load().share_delivery);self.assertTrue(self.store.load().share_boops)
+        self.assertTrue(saved.options()['share_delivery']);self.assertTrue(saved.options()['share_boops'])
+        saved,_=self.store.save(URL,'auto','','',share_delivery=False,share_boops=False)
+        self.assertFalse(saved.share_delivery); self.assertFalse(saved.share_boops)
+        self.assertNotIn('share_boops',saved.options())
     def test_serial_selection(self):
         s=self.save(mode='serial',selector='CP210X-123')
         self.assertEqual(s.options(),{'explicit':None,'usb_serial':'CP210X-123'})

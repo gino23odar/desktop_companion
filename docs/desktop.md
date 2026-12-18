@@ -2,7 +2,7 @@
 
 ## Scope and platform decisions
 
-The desktop app wraps PR-11's existing `ArtworkSynchronizer`. It does not start a backend, change API endpoints, install drivers, flash firmware, or modify the enclosure. It uses the same protocol, discovery, artwork and fallback behavior. It must have an existing configured server and its **device** token; internet hosting is PR-13. Windows has a Tk settings/status window and pystray Win32 tray; Linux uses a visible Tk window (no Linux tray in this release). Startup at login is opt-in and available only in packaged builds. Installing the app never registers autostart by itself. Pause is for the current process, not a persistent setting: a later launch resumes synchronization using saved credentials. Exit closes USB and stops the app until it is launched again.
+The desktop app wraps PR-11's existing `ArtworkSynchronizer`. It does not start a backend, change API endpoints, install drivers, flash firmware, or modify the enclosure. It uses the same protocol, discovery, artwork and fallback behavior. It must have an existing configured server and its **device** token; internet hosting uses [secure deployment](deployment.md). Windows has a Tk settings/status window and pystray Win32 tray; Linux uses a visible Tk window (no Linux tray in this release). Startup at login is opt-in and available only in packaged builds. Installing the app never registers autostart by itself. Pause is for the current process, not a persistent setting: a later launch resumes synchronization using saved credentials. Exit closes USB and stops the app until it is launched again.
 
 ## Source run — Windows PowerShell
 
@@ -23,7 +23,7 @@ $env:BUDDY_DEVICE_TOKEN | Set-Clipboard
 
 In the app, enter `http://127.0.0.1:8000`, paste the device token, leave USB discovery `auto`, and click **Save settings**, then **Start / Resume**. Clear the clipboard (`Set-Clipboard -Value ' '`). Select `port` and enter `COM5` if auto discovery is ambiguous (use the currently assigned port). Alternatively select `serial` for a known CP210x USB serial number. Open Studio at `http://127.0.0.1:8000/studio/` or `/studio/artwork.html` and authenticate there separately using the admin token. Publish a mood or artwork. The app status reports desired revision and last verified readback, not live video or a guarantee of current display state.
 
-You cannot point another PC at this loopback address to reach your own computer. It points to the recipient's own computer. Do not expose the local HTTP service or weaken transport validation; PR-13 will supply a reachable HTTPS origin.
+You cannot point another PC at this loopback address to reach your own computer. It points to the recipient's own computer. Do not expose the local HTTP service or weaken transport validation; Follow [secure deployment](deployment.md) to supply a reachable HTTPS origin.
 
 ## Build Windows installer
 
@@ -118,3 +118,8 @@ Append if not already ignored (preserve existing rules):
 ```
 
 Do not commit executables, settings, tokens, local logs, cache or virtual environments. Packaging source and docs are committed; output binaries are CI artifacts.
+
+
+## Optional interaction sharing
+
+Starting with the updated companion, delivery receipts and physical boop reporting can be enabled independently in the settings while paused. Both default to disabled, including upgrade from schema 1. See [Scheduled surprises and sharing](interactions.md) for consent and operation.

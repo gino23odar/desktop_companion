@@ -100,10 +100,8 @@ Protocol version: 1
 - Validated chunked USB artwork transfers
 - Artwork synchronization and offline recovery
 - Backward-compatible primitive mood rendering
-
-### Planned
-
-- Interactive features
+- One-time scheduled moods and artwork
+- Optional delivery receipts and physical touchscreen boop inbox
 
 ## Hardware
 
@@ -331,3 +329,8 @@ See [Desktop Companion Documentation](docs/desktop.md) for configuration, instal
 ## Production deployment
 
 See [Secure internet deployment](docs/deployment.md) for HTTPS setup, token management, persistent storage, backup and restore, and cross-PC synchronization. This repository includes deployment configuration; a running public server still needs to be provisioned.
+
+
+## Scheduled surprises and interaction sharing
+
+See [Scheduled surprises](docs/interactions.md) for remote scheduling, delivery receipts and recipient-controlled boop sharing.
