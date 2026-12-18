@@ -1,1 +1,7 @@
 .surprise-grid{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.65fr);gap:1rem;align-items:start}.records{display:grid;gap:.65rem;margin-top:.8rem;max-height:25rem;overflow-y:auto}.record{display:flex;justify-content:space-between;align-items:center;gap:.8rem;padding:.75rem;border:1px solid var(--line);border-radius:10px;min-width:0}.record div{min-width:0;overflow-wrap:anywhere}.record small{display:block}.record button{flex-shrink:0}.delivery{font-weight:650;margin-top:.8rem;overflow-wrap:anywhere}#boop-notice{color:var(--accent);font-weight:650;min-height:1.5rem}#zone{display:block;margin-top:.4rem}@media(max-width:700px){.surprise-grid{grid-template-columns:1fr}.record{align-items:start}.record button{min-height:40px;padding:.4rem .6rem}}
+
+.challenge{grid-column:1/-1}.challenge fieldset{border:1px solid var(--line);margin:.75rem 0;border-radius:10px;min-width:0}
+#rewards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:4px;max-height:230px;overflow:auto}
+#rewards label{margin:0;overflow-wrap:anywhere}#rewards input{flex:none}
+#game-help{color:var(--accent);font-size:.88rem}
+.surprise-grid>*{min-width:0}#publish-at{max-width:100%;min-width:0}
