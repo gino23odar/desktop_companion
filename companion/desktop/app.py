@@ -3,10 +3,13 @@ import logging
 from logging.handlers import RotatingFileHandler
 import queue
 import sys
+import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 
 from .instance import InstanceLock
+from .icon import tk_icon, windows_icon
+from .pairing import PairingError, parse_invite, redeem
 from .settings import NativeVault, SettingsError, SettingsStore, data_dir
 from . import startup
 from .worker import Worker
@@ -37,6 +40,9 @@ class App:
         self.mode = tk.StringVar(value='auto')
         self.selector = tk.StringVar()
         self.token = tk.StringVar()
+        self.invite = tk.StringVar()
+        self.pairing = False
+        self.hint = tk.StringVar()
         self.auto = tk.BooleanVar()
         self.share_delivery = tk.BooleanVar(value=False)
         self.share_boops = tk.BooleanVar(value=False)
@@ -53,6 +59,7 @@ class App:
                 self.share_delivery.set(self.settings.share_delivery)
                 self.share_boops.set(self.settings.share_boops)
                 self.notice.set('Saved configuration loaded.')
+                self.tabs.select(self.home)
         except SettingsError as exc:
             self.notice.set(str(exc))
         try:
@@ -74,23 +81,48 @@ class App:
 
     def build(self):
         self.root.title('Svinka Companion')
-        self.root.minsize(460, 570)
-        outer = ttk.Frame(self.root, padding=18)
+        self.root.minsize(470, 530)
+        self.icon = tk_icon(self.root)
+        self.root.iconphoto(True, self.icon)
+        outer = ttk.Frame(self.root, padding=16)
         outer.pack(fill='both', expand=True)
-        ttk.Label(outer, text='Svinka Companion', font=('TkDefaultFont', 18, 'bold')).pack(anchor='w')
-        ttk.Label(outer, text='USB desk buddy · device connection', foreground='#666666').pack(anchor='w', pady=(0,12))
-        state = ttk.LabelFrame(outer, text='Connection', padding=10)
-        state.pack(fill='x')
-        ttk.Label(state, textvariable=self.status, justify='left').pack(anchor='w')
-        actions = ttk.Frame(outer)
-        actions.pack(fill='x', pady=10)
+        header = ttk.Frame(outer)
+        header.pack(fill='x', pady=(0, 12))
+        ttk.Label(header, image=self.icon).pack(side='left', padx=(0, 10))
+        ttk.Label(header, text='Svinka Companion', font=('TkDefaultFont', 17, 'bold')).pack(side='left')
+        ttk.Button(header, text='Exit', command=self.quit).pack(side='right')
+        self.tabs = ttk.Notebook(outer)
+        self.tabs.pack(fill='both', expand=True)
+        self.setup_tab = ttk.Frame(self.tabs, padding=16)
+        self.home = ttk.Frame(self.tabs, padding=16)
+        settings = ttk.Frame(self.tabs, padding=12)
+        self.tabs.add(self.setup_tab, text=' Pair a PC ')
+        self.tabs.add(self.home, text=' Connection ')
+        self.tabs.add(settings, text=' Settings ')
+
+        ttk.Label(self.setup_tab, text='Connect your Svinka', font=('TkDefaultFont', 14, 'bold')).pack(anchor='w')
+        ttk.Label(self.setup_tab, text='Plug Svinka into a USB data port. Paste the one-time code from Studio, then confirm the server address.', wraplength=390).pack(anchor='w', pady=(10,18))
+        ttk.Label(self.setup_tab, text='Setup code').pack(anchor='w')
+        self.invite_entry = ttk.Entry(self.setup_tab, textvariable=self.invite, show='*')
+        self.invite_entry.pack(fill='x', pady=5)
+        self.invite_entry.bind('<Return>', lambda _: self.pair())
+        self.pair_button = ttk.Button(self.setup_tab, text='Pair and connect', command=self.pair)
+        self.pair_button.pack(anchor='w', pady=(4,12))
+        ttk.Label(self.setup_tab, text='Pairing uses automatic USB detection. Delivery receipts and boop sharing start off. You can enable each in Settings.', wraplength=390).pack(anchor='w')
+        ttk.Button(self.setup_tab, text='Set up manually', command=lambda: self.tabs.select(settings)).pack(anchor='w', pady=14)
+
+        ttk.Label(self.home, textvariable=self.status, justify='left', wraplength=390,
+                  font=('TkDefaultFont', 11)).pack(anchor='w', pady=(0,12))
+        ttk.Label(self.home, textvariable=self.hint, wraplength=390, foreground='#8c3056').pack(anchor='w')
+        actions = ttk.Frame(self.home)
+        actions.pack(fill='x', pady=14)
         self.start_button = ttk.Button(actions, text='Start / Resume', command=self.start_sync)
         self.start_button.pack(side='left')
         self.pause_button = ttk.Button(actions, text='Pause', command=self.pause)
         self.pause_button.pack(side='left', padx=5)
-        ttk.Button(actions, text='Exit', command=self.quit).pack(side='right')
-        settings = ttk.LabelFrame(outer, text='Settings (pause before editing)', padding=10)
-        settings.pack(fill='x')
+        ttk.Separator(self.home).pack(fill='x', pady=8)
+        ttk.Label(self.home, text='Pause before editing settings or pairing again.', wraplength=390).pack(anchor='w')
+        ttk.Label(self.home, text=f'Logs: {self.directory / "companion.log"}', wraplength=390, foreground='#666666').pack(anchor='w', pady=10)
         settings.columnconfigure(1, weight=1)
         ttk.Label(settings, text='Server origin').grid(row=0,column=0,sticky='w',pady=3)
         self.url_entry=ttk.Entry(settings, textvariable=self.url)
@@ -119,7 +151,57 @@ class App:
         self.startup_check.pack(anchor='w',pady=8)
         if not startup.supported(): self.startup_check.state(['disabled'])
         ttk.Label(outer,textvariable=self.notice,wraplength=420,justify='left').pack(anchor='w',fill='x',pady=(4,0))
-        ttk.Label(outer,text=f'Logs: {self.directory / "companion.log"}',wraplength=420,foreground='#666666').pack(anchor='w',pady=(8,0))
+
+
+    def pair(self):
+        if self.running() or self.quitting or self.pairing:
+            return
+        try:
+            invite = parse_invite(self.invite.get())
+            self.ensure_store()
+        except (PairingError, SettingsError) as exc:
+            self.notice.set(str(exc))
+            return
+        warning = ' This replaces the saved connection and resets sharing.' if self.settings else ''
+        if not messagebox.askyesno('Confirm server', f'Pair with {invite.url}?{warning} Only continue if you trust this server.', parent=self.root):
+            return
+        self.pairing = True
+        self.invite.set('')
+        self.token.set('')
+        self.notice.set('Checking the one-time code…')
+
+        def exchange():
+            try:
+                result = (invite.url, redeem(invite), None)
+            except PairingError as exc:
+                result = (None, None, str(exc))
+            except Exception:
+                result = (None, None, 'Pairing failed. Request a new code and try again.')
+            self.events.put(('paired', result))
+
+        threading.Thread(target=exchange, name='svinka-pair', daemon=True).start()
+
+    def finish_pairing(self, url, token, error):
+        self.pairing = False
+        if self.quitting:
+            return
+        if error:
+            self.notice.set(error)
+            return
+        try:
+            self.settings, warning = self.ensure_store().save(url, 'auto', '', token)
+        except SettingsError as exc:
+            self.notice.set(f'{exc} Request a new code to retry.')
+            return
+        self.url.set(url)
+        self.mode.set('auto')
+        self.selector_state()
+        self.share_boops.set(False)
+        self.share_delivery.set(False)
+        self.tabs.select(self.home)
+        self.start_sync()
+        if warning:
+            self.notice.set(warning)
 
     def origin_changed(self, *_):
         origin = self.url.get().strip().rstrip('/')
@@ -143,12 +225,13 @@ class App:
         return self.store
 
     def save(self):
-        if self.running() or self.quitting: return
+        if self.running() or self.quitting or self.pairing: return
         try:
             self.settings, warning = self.ensure_store().save(self.url.get(), self.mode.get(), self.selector.get(), self.token.get(),
                 share_delivery=self.share_delivery.get(), share_boops=self.share_boops.get())
             self.token.set('')
             self.url.set(self.settings.url)
+            self.tabs.select(self.home)
             self.notice.set(warning or 'Settings saved. Select Start / Resume to connect.')
         except SettingsError as exc:
             self.notice.set(str(exc))
@@ -156,7 +239,7 @@ class App:
             self.token.set('')
 
     def forget(self):
-        if self.running() or self.quitting: return
+        if self.running() or self.quitting or self.pairing: return
         if not messagebox.askyesno('Forget connection','Remove the saved device token and its local publication cache? This does not erase the device or server.',parent=self.root): return
         try:
             self.ensure_store().forget()
@@ -164,11 +247,13 @@ class App:
             self.share_delivery.set(False)
             self.share_boops.set(False)
             self.token.set('')
+            self.tabs.select(self.setup_tab)
+            self.invite.set('')
             self.notice.set('Local connection forgotten. Artwork on Svinka remains installed.')
         except SettingsError as exc: self.notice.set(str(exc))
 
     def start_sync(self):
-        if self.running() or self.quitting: return
+        if self.running() or self.quitting or self.pairing: return
         try:
             store = self.ensure_store()
             self.settings = store.load()
@@ -178,7 +263,8 @@ class App:
                 raise SettingsError('Save your edited settings before starting.')
             self.worker = Worker(store.remote(self.settings), self.settings.options())
             self.worker.start()
-            self.notice.set('Synchronization started.')
+            self.invite.set('')
+            self.notice.set('Synchronization started. Pause to edit settings or pair again.')
         except SettingsError as exc: self.notice.set(str(exc))
 
     def pause(self):
@@ -200,15 +286,7 @@ class App:
         if sys.platform != 'win32': return
         try:
             import pystray
-            from PIL import Image, ImageDraw
-            image=Image.new('RGBA',(64,64),(0,0,0,0))
-            d=ImageDraw.Draw(image)
-            d.polygon([(8,20),(10,3),(25,16)],fill='#ea8ca8')
-            d.polygon([(39,16),(54,3),(56,20)],fill='#ea8ca8')
-            d.ellipse((3,12,61,62),fill='#ffc1d5')
-            for x in (20,44): d.ellipse((x-3,29,x+3,35),fill='#503040')
-            d.ellipse((19,39,45,53),fill='#ea8ca8')
-            for x in (27,37): d.ellipse((x-2,44,x+2,48),fill='#503040')
+            image = windows_icon()
             def send(action): return lambda icon,item: self.events.put(action)
             self.tray=pystray.Icon('svinka',image,'Svinka Companion',menu=pystray.Menu(
                 pystray.MenuItem('Open',send('open'),default=True),
@@ -239,7 +317,9 @@ class App:
         while True:
             try: action=self.events.get_nowait()
             except queue.Empty: break
-            if action=='open': self.root.deiconify(); self.root.lift()
+            if isinstance(action, tuple) and action[0] == 'paired':
+                self.finish_pairing(*action[1])
+            elif action=='open': self.root.deiconify(); self.root.lift()
             elif action=='pause': self.pause()
             elif action=='resume': self.start_sync()
             elif action=='exit': self.quit()
@@ -252,8 +332,20 @@ class App:
             phase='Pausing' if active and self.worker.stop.is_set() else s.phase
             self.status.set(f'{phase}\nServer: {s.remote}\nUSB: {s.usb}\nDesired revision: {s.revision if s.revision is not None else "—"}\nDelivery: {s.delivery}')
         else: self.status.set('Paused\nServer: Not checked\nUSB: Disconnected\nDelivery: Not verified')
-        editable=not active and not self.quitting
-        for widget in (self.url_entry,self.token_entry,self.save_button,self.forget_button,self.start_button,self.delivery_check,self.boops_check): widget.configure(state='normal' if editable else 'disabled')
+        if self.pairing:
+            self.hint.set('Pairing in progress…')
+        elif active and s.remote == 'Authentication failed':
+            self.hint.set('Pause and pair again with a new code from Studio.')
+        elif active and s.usb == 'Waiting for Svinka':
+            self.hint.set('Check the USB data cable and close any open serial monitor.')
+        elif active and s.remote.startswith('Unavailable'):
+            self.hint.set('Check the internet connection. Svinka will retry automatically.')
+        elif not active:
+            self.hint.set('Ready to resume.' if self.settings else 'Pair this PC or enter your device token in Settings.')
+        else:
+            self.hint.set('')
+        editable=not active and not self.quitting and not self.pairing
+        for widget in (self.pair_button,self.invite_entry,self.url_entry,self.token_entry,self.save_button,self.forget_button,self.start_button,self.delivery_check,self.boops_check): widget.configure(state='normal' if editable else 'disabled')
         self.mode_entry.configure(state='readonly' if editable else 'disabled')
         self.selector_entry.configure(state='normal' if editable and self.mode.get()!='auto' else 'disabled')
         self.pause_button.configure(state='normal' if active and not self.worker.stop.is_set() else 'disabled')
