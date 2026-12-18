@@ -1,5 +1,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import io
 from pathlib import Path
@@ -112,7 +113,7 @@ class InteractionsTests(unittest.TestCase):
 
     def test_schema2_migration_preserves_catalog_and_active(self):
         self.db.activate_artwork('picture'); state=self.db.active_v2()
-        with sqlite3.connect(self.path) as conn:
+        with closing(sqlite3.connect(self.path)) as conn, conn:
             for table in ('scheduled_publications','boop_events','delivery_receipt'): conn.execute(f'DROP TABLE {table}')
             conn.execute('PRAGMA user_version = 2')
         self.assertTrue(verify(self.path))
