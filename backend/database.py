@@ -179,12 +179,16 @@ class Database:
 
     def create_artwork(self, artwork):
         with self.connection(write=True) as conn:
-            if conn.execute("SELECT 1 FROM artworks WHERE id = ?", (artwork['id'],)).fetchone():
-                raise Conflict("Artwork ID already exists; use a new ID for revisions")
-            if conn.execute("SELECT count(*) FROM artworks").fetchone()[0] >= 128:
-                raise Conflict("Artwork catalog full (128 packs)")
-            conn.execute("INSERT INTO artworks VALUES (?, ?)", (artwork['id'], artwork['pack']))
+            self.insert_artwork(conn, artwork)
         return artwork
+
+    @staticmethod
+    def insert_artwork(conn, artwork):
+        if conn.execute("SELECT 1 FROM artworks WHERE id = ?", (artwork['id'],)).fetchone():
+            raise Conflict("Artwork ID already exists; use a new ID for revisions")
+        if conn.execute("SELECT count(*) FROM artworks").fetchone()[0] >= 128:
+            raise Conflict("Artwork catalog full (128 packs)")
+        conn.execute("INSERT INTO artworks VALUES (?, ?)", (artwork['id'], artwork['pack']))
 
     def delete_artwork(self, artwork_id):
         with self.connection(write=True) as conn:

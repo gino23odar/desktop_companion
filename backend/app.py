@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from .auth import make_auth
+from . import together
 from .pairing import install_pairing_routes
 from .artwork_api import install_artwork_routes
 from .config import Settings
@@ -24,6 +25,7 @@ def create_app(settings: Settings | None = None, *, production: bool = False):
     @asynccontextmanager
     async def lifespan(_app):
         db.initialize()
+        together.initialize_gallery(db)
         stop = asyncio.Event()
         task = asyncio.create_task(scheduler(interactions, stop))
         try:
@@ -109,6 +111,7 @@ def create_app(settings: Settings | None = None, *, production: bool = False):
         return db.activate(selection.mood_id)
 
     install_pairing_routes(app, admin, settings)
+    together.install(app, db, admin, reader)
     install_artwork_routes(app, db, admin, reader)
     install_interaction_routes(app, interactions, admin, reader)
     studio_path = Path(__file__).resolve().parent.parent / "studio"

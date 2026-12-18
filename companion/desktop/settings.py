@@ -33,6 +33,7 @@ class Settings:
     credential_id: str
     share_delivery: bool = False
     share_boops: bool = False
+    receive_boops: bool = False
 
     @classmethod
     def parse(cls, raw):
@@ -41,9 +42,11 @@ class Settings:
         base = {'schema','url','mode','selector','credential_id'}
         if raw['schema'] == 1 and set(raw) == base:
             raw = {**raw, 'schema': 2, 'share_delivery': False, 'share_boops': False}
-        if raw['schema'] != 2 or set(raw) != base | {'share_delivery','share_boops'}:
+        if raw['schema'] == 2 and set(raw) == base | {'share_delivery','share_boops'}:
+            raw = {**raw, 'schema': 3, 'receive_boops': False}
+        if raw['schema'] != 3 or set(raw) != base | {'share_delivery','share_boops','receive_boops'}:
             raise SettingsError('Invalid settings schema')
-        if type(raw['share_delivery']) is not bool or type(raw['share_boops']) is not bool:
+        if type(raw['share_delivery']) is not bool or type(raw['share_boops']) is not bool or type(raw['receive_boops']) is not bool:
             raise SettingsError('Invalid sharing preferences')
         if any(type(raw[k]) is not str for k in ('url','mode','selector','credential_id')):
             raise SettingsError('Invalid settings fields')
@@ -56,15 +59,16 @@ class Settings:
             raise SettingsError('Choose automatic discovery or enter a valid port/USB serial')
         if not IDENT.fullmatch(raw['credential_id']):
             raise SettingsError('Invalid credential reference')
-        return cls(url, mode, selector, raw['credential_id'], raw['share_delivery'], raw['share_boops'])
+        return cls(url, mode, selector, raw['credential_id'], raw['share_delivery'], raw['share_boops'], raw['receive_boops'])
 
     def json(self):
-        return {'schema': 2, **asdict(self)}
+        return {'schema': 3, **asdict(self)}
 
     def options(self):
         result = {'explicit': self.selector if self.mode == 'port' else None,
                   'usb_serial': self.selector if self.mode == 'serial' else None}
         if self.share_delivery: result['share_delivery'] = True
+        if self.receive_boops: result['receive_boops'] = True
         if self.share_boops: result['share_boops'] = True
         return result
 
@@ -144,7 +148,7 @@ class SettingsStore:
             if name is not None:
                 Path(name).unlink(missing_ok=True)
 
-    def save(self, url, mode, selector, token, *, share_delivery=False, share_boops=False):
+    def save(self, url, mode, selector, token, *, share_delivery=False, share_boops=False, receive_boops=False):
         old = self.load()
         try:
             url = validate_url(url.strip())
@@ -156,8 +160,9 @@ class SettingsStore:
         if replace and not TOKEN.fullmatch(token):
             raise SettingsError('Device token must be 32–256 URL-safe ASCII characters')
         ident = uuid.uuid4().hex if replace else old.credential_id
-        settings = Settings.parse({'schema':2,'url':url,'mode':mode,'selector':selector.strip(),'credential_id':ident,
-                                   'share_delivery':share_delivery,'share_boops':share_boops})
+        settings = Settings.parse({'schema':3,'url':url,'mode':mode,'selector':selector.strip(),'credential_id':ident,
+                                   'share_delivery':share_delivery,'share_boops':share_boops,
+                                   'receive_boops':receive_boops})
         if replace:
             self.vault.put(ident, token)
         else:

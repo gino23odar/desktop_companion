@@ -16,3 +16,7 @@ jobs:
         run: |
           g++ -std=c++11 -Wall -Wextra -Werror -Ifirmware/buddy tests/firmware/test_artwork_format.cpp -o /tmp/artwork-format
           /tmp/artwork-format
+      - name: Native touchscreen reaction game test
+        run: |
+          g++ -std=c++11 -Wall -Wextra -Werror -Ifirmware/buddy tests/firmware/test_reaction_game.cpp -o /tmp/reaction-game
+          /tmp/reaction-game
