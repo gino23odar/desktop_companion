@@ -1,4 +1,4 @@
-"""One-time surprises, verified delivery and opt-in interaction events."""
+"""Scheduled surprises, verified delivery and opt-in interaction events."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 import logging
@@ -10,6 +10,7 @@ from pydantic import Field, field_validator
 
 from .database import Conflict, NotFound, utc_now
 from .models import StrictModel
+from . import personal
 
 LOG = logging.getLogger(__name__)
 MAX_SCHEDULES = 64
@@ -27,9 +28,8 @@ def timestamp(value):
         raise ValueError('Expected ISO-8601 date and time with timezone') from None
 
 
-class ScheduleRequest(StrictModel):
-    kind: Literal['mood', 'artwork']
-    target_id: str = Field(pattern=r'^[a-z0-9_-]{1,24}$')
+class ScheduleRequest(personal.Appearance):
+    repeat: Literal['once', 'daily', 'weekly', 'yearly'] = 'once'
     publish_at: str = Field(min_length=19, max_length=40)
 
     @field_validator('publish_at')
@@ -85,8 +85,8 @@ class Interactions:
 
     def schedule(self, request):
         now = self.clock()
-        if not now < request.publish_at <= timestamp((datetime.fromisoformat(now) + timedelta(days=365)).isoformat()):
-            raise HTTPException(422, 'Choose a future time within 365 days')
+        if not now < request.publish_at <= timestamp((datetime.fromisoformat(now) + timedelta(days=366)).isoformat()):
+            raise HTTPException(422, 'Choose a future time within 366 days')
         with self.db.connection(write=True) as conn:
             if request.kind == 'mood':
                 self.db._get(conn, request.target_id)
@@ -95,8 +95,11 @@ class Interactions:
             if conn.execute("SELECT count(*) FROM scheduled_publications WHERE status='pending'").fetchone()[0] >= MAX_SCHEDULES:
                 raise Conflict('Schedule queue is full')
             ident = uuid.uuid4().hex
-            conn.execute('INSERT INTO scheduled_publications VALUES (?,?,?,?,?,\'pending\',NULL,NULL)',
-                         (ident, request.kind, request.target_id, request.publish_at, now))
+            conn.execute("""INSERT INTO scheduled_publications
+                (id,kind,target_id,publish_at,created_at,status,repeat,duration,note)
+                VALUES (?,?,?,?,?,'pending',?,?,?)""",
+                (ident, request.kind, request.target_id, request.publish_at, now,
+                 request.repeat, request.duration, request.note))
             return dict(conn.execute('SELECT * FROM scheduled_publications WHERE id=?', (ident,)).fetchone())
 
     @staticmethod
@@ -119,17 +122,29 @@ class Interactions:
         # Each batch is atomic. A restart completes pending work once, in due order.
         now = self.clock()
         with self.db.connection() as conn:
-            if conn.execute("SELECT 1 FROM scheduled_publications WHERE status='pending' AND publish_at<=? LIMIT 1", (now,)).fetchone() is None:
+            due = conn.execute("""SELECT 1 FROM scheduled_publications
+                WHERE status='pending' AND publish_at<=? UNION ALL
+                SELECT 1 FROM previous_publication WHERE expires_at<=? LIMIT 1""", (now, now))
+            if due.fetchone() is None:
                 return 0
         with self.db.connection(write=True) as conn:
-            rows = conn.execute("SELECT * FROM scheduled_publications WHERE status='pending' AND publish_at<=? ORDER BY publish_at,created_at,id", (now,)).fetchall()
+            if conn.execute('SELECT 1 FROM previous_publication WHERE expires_at<=?', (now,)).fetchone():
+                personal.restore(conn, now)
+            rows = conn.execute("SELECT * FROM scheduled_publications WHERE status='pending' AND publish_at<=?", (now,)).fetchall()
+            batch = []
             for row in rows:
-                if row['kind'] == 'mood':
-                    self.db.activate_in(conn, row['target_id'], now)
+                at, following = personal.occurrences(row['publish_at'], row['repeat'], now)
+                batch.append((at, row['created_at'], row['id'], following, row))
+            for at, _, ident, following, row in sorted(batch):
+                design = personal.Appearance(**{k: row[k] for k in ('kind','target_id','duration','note')})
+                applied = personal.publish(self.db, conn, design, now, at)
+                revision = self.db._read_active(conn).revision if applied else None
+                if following:
+                    conn.execute('UPDATE scheduled_publications SET publish_at=?,revision=? WHERE id=?',
+                                 (following, revision, ident))
                 else:
-                    self.db.activate_artwork_in(conn, row['target_id'], now)
-                revision = self.db._read_active(conn).revision
-                conn.execute("UPDATE scheduled_publications SET status='published',completed_at=?,revision=? WHERE id=?", (now, revision, row['id']))
+                    conn.execute("UPDATE scheduled_publications SET status=?,completed_at=?,revision=? WHERE id=?",
+                                 ('published' if applied else 'cancelled', now, revision, ident))
             self._trim_history(conn)
             return len(rows)
 
@@ -154,7 +169,10 @@ class Interactions:
     def boop(self, event_id):
         with self.db.connection(write=True) as conn:
             # Ignore repeated event IDs, retain only the latest 100 events.
-            conn.execute('INSERT OR IGNORE INTO boop_events VALUES (?,?)', (event_id, self.clock()))
+            now = self.clock()
+            inserted = conn.execute('INSERT OR IGNORE INTO boop_events VALUES (?,?)', (event_id, now))
+            if inserted.rowcount:
+                personal.touch(self.db, conn, now)
             conn.execute('DELETE FROM boop_events WHERE event_id NOT IN (SELECT event_id FROM boop_events ORDER BY received_at DESC,event_id DESC LIMIT ?)', (MAX_BOOPS,))
 
     def list_boops(self):
@@ -164,6 +182,7 @@ class Interactions:
     def clear_boops(self):
         with self.db.connection(write=True) as conn:
             conn.execute('DELETE FROM boop_events')
+            conn.execute('UPDATE touch_challenge SET taps=0,started_at=NULL')
 
 
 async def scheduler(interactions, stop):
@@ -181,6 +200,8 @@ async def scheduler(interactions, stop):
 
 
 def install_interaction_routes(app, interactions, admin, reader):
+    personal.install(app, interactions, admin)
+
     def device(role=Depends(reader)):
         if role != 'device':
             raise HTTPException(403, 'Device credential required')

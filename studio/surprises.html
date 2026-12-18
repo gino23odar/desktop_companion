@@ -5,8 +5,28 @@
 <p id="status" role="status" aria-live="polite">Connect to schedule a surprise.</p>
 <div id="workspace" hidden>
 <div class="surprise-grid">
-<section class="panel"><h2>Schedule a surprise</h2><form id="schedule-form"><label for="kind">Type</label><select id="kind"><option value="mood">Mood</option><option value="artwork">Artwork</option></select><label for="target">Saved design</label><select id="target" required></select><label for="publish-at">Publish on (your local time)</label><input id="publish-at" type="datetime-local" required><small id="zone"></small><p class="note">Runs once on the server, even when your PC is off. If Svinka is offline, she receives the current publication when she reconnects.</p><div class="actions"><button id="schedule" type="submit">Schedule surprise</button></div></form></section>
+<section class="panel"><h2>Send a surprise</h2><form id="schedule-form"><label for="kind">Type</label><select id="kind"><option value="mood">Mood</option><option value="artwork">Artwork</option></select><label for="target">Saved design</label><select id="target" required></select><label for="duration">Show for</label>
+<select id="duration"><option value="">Until replaced</option><option value="60">One minute</option><option value="300">Five minutes</option><option value="3600">One hour</option><option value="86400">One day</option></select>
+<div id="note-field" hidden><label for="note">Love note (optional)</label>
+<input id="note" maxlength="24" pattern="[ -~]{0,24}" autocomplete="off" placeholder="Thinking of you">
+<small>Up to 24 printable ASCII characters. Your saved mood stays unchanged.</small></div>
+<div class="actions"><button id="send-now" type="button" hidden>Send now</button></div>
+<label for="publish-at">Publish on (your local time)</label><input id="publish-at" type="datetime-local" required><small id="zone"></small>
+<label for="repeat">Repeat</label><select id="repeat"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="yearly">Every anniversary</option></select>
+<small>Repeats at the same UTC time. Local time may shift with daylight saving.</small>
+<div class="actions"><button id="schedule" type="submit">Schedule surprise</button></div></form>
+<p id="expires" class="note"></p><button type="button" id="finish" class="secondary" hidden>Restore now</button>
+</section>
 <section class="panel"><div class="section-head"><h2>Scheduled surprises</h2><button id="refresh" class="secondary" type="button">Refresh</button></div><div id="schedules" class="records"></div></section>
 <section class="panel"><h2>Delivery</h2><p id="delivery" class="delivery">—</p><p class="note">A receipt confirms a USB readback at the displayed time, not that she saw the screen. Sharing is optional in the companion.</p></section>
 <section class="panel"><div class="section-head"><h2>Boop inbox</h2><button id="clear" class="danger" type="button">Clear inbox</button></div><p id="boop-notice" role="status" aria-live="polite"></p><div id="boops" class="records"></div><p class="note">Only shared physical touches appear here. Svinka's recipient can disable sharing locally at any time.</p></section>
+<section class="panel challenge">
+<div class="section-head"><h2>Tap to reveal</h2><strong id="game-help"></strong></div>
+<p>Ask her to tap within 15 seconds, at least a second apart. One checked reward appears at random. Requires opt-in boop sharing on her PC.</p>
+<form id="game">
+<div class="fields"><label>Taps to win<input id="taps" type="number" min="1" max="5" value="3" required></label>
+<label>Reward (seconds)<input id="reward-time" type="number" min="30" max="3600" value="60" required></label></div>
+<fieldset><legend>Choose up to 8 rewards</legend><div id="rewards"></div></fieldset>
+<div class="actions"><button id="save-game">Save challenge</button><button type="button" id="disable-game" class="secondary" hidden>Disable challenge</button></div>
+</form></section>
 </div></div></main></body></html>

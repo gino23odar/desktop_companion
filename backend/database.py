@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from .models import ActiveMood, Mood, default_mood
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class NotFound(Exception):
@@ -55,10 +55,13 @@ class Database:
                 # Fail rather than silently reseed an inconsistent database.
                 self._read_active(conn)
                 return
-            if version in (1, 2):
+            from .personal import migrate
+            if version in (1, 2, 3):
                 if version == 1:
                     self._migrate_artwork(conn)
-                self._migrate_interactions(conn)
+                if version < 3:
+                    self._migrate_interactions(conn)
+                migrate(conn)
                 self._read_active(conn)
                 return
             if version != 0:
@@ -80,6 +83,7 @@ class Database:
                          (definition, utc_now()))
             self._migrate_artwork(conn)
             self._migrate_interactions(conn)
+            migrate(conn)
 
     @staticmethod
     def _migrate_interactions(conn):
@@ -141,12 +145,15 @@ class Database:
                 raise Conflict("Cannot delete the published mood; activate another mood first")
             if conn.execute("SELECT 1 FROM scheduled_publications WHERE status='pending' AND kind='mood' AND target_id=?", (mood_id,)).fetchone():
                 raise Conflict("Cannot delete a scheduled mood; cancel its schedule first")
+            from .personal import protect
+            protect(conn, 'mood', mood_id)
             conn.execute("DELETE FROM moods WHERE id = ?", (mood_id,))
 
     def activate(self, mood_id):
         # Serialize concurrent writers so two distinct publications cannot
         # read the same old revision and overwrite each other's increment.
         with self.connection(write=True) as conn:
+            conn.execute('DELETE FROM previous_publication')
             return self.activate_in(conn, mood_id, utc_now())
 
     def activate_in(self, conn, mood_id, published_at):
@@ -193,6 +200,8 @@ class Database:
                 raise Conflict("Cannot delete published artwork")
             if conn.execute("SELECT 1 FROM scheduled_publications WHERE status='pending' AND kind='artwork' AND target_id=?", (artwork_id,)).fetchone():
                 raise Conflict("Cannot delete scheduled artwork; cancel its schedule first")
+            from .personal import protect
+            protect(conn, 'artwork', artwork_id)
             conn.execute("DELETE FROM artworks WHERE id = ?", (artwork_id,))
 
     def _active_v2(self, conn):
@@ -213,6 +222,7 @@ class Database:
 
     def activate_artwork(self, artwork_id):
         with self.connection(write=True) as conn:
+            conn.execute('DELETE FROM previous_publication')
             return self.activate_artwork_in(conn, artwork_id, utc_now())
 
     def activate_artwork_in(self, conn, artwork_id, published_at):
