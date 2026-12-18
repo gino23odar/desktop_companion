@@ -1,7 +1,114 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Svinka artwork workshop</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./artwork.css"><script type="module" src="./artwork-page.mjs"></script></head>
-<body><header class="top"><div><p class="eyebrow">DESK BUDDY / ARTWORK WORKSHOP</p><h1>Svinka Artwork<span>.</span></h1><p>Make her a little world of her own.</p><a href="./">Back to primitive mood editor</a> · <a href="./surprises.html">Schedule surprises</a></div></header>
-<main><section class="panel"><h2>Connect</h2><form id="art-login" autocomplete="off"><label for="art-token">Admin token</label><div class="inline"><input id="art-token" type="password" required autocomplete="off"><button>Connect</button></div></form><button id="art-logout" hidden>Disconnect</button></section><p id="art-status" role="status" aria-live="polite">Connect to load artwork.</p>
-<div id="art-workspace" hidden><div class="layout"><aside class="panel"><h2>Saved artwork</h2><button id="art-refresh" type="button" class="secondary">Refresh</button><div id="art-list" class="catalog"></div><button id="art-new" class="secondary">New pack</button></aside>
-<section class="panel"><h2>Frame editor</h2><div class="screen"><canvas id="art-preview" width="80" height="60" aria-label="Artwork preview"></canvas></div><p class="screen-caption">80 × 60 · 256 colors · 4× nearest-neighbor on device</p><label for="art-id">Pack ID</label><input id="art-id" maxlength="24" spellcheck="false"><small>Saved packs are immutable. Use a new ID for changed designs.</small><label for="art-image">Append one PNG, JPEG or WebP frame</label><input id="art-image" type="file" accept="image/png,image/jpeg,image/webp"><div id="art-frames"></div><label for="art-duration">Frame duration (ms)</label><input id="art-duration" type="number" min="250" max="5000" step="1" value="500"><label class="check"><input id="art-boop" type="checkbox"> Last frame is a custom boop (excluded from loop)</label><button id="art-preview-boop" class="secondary">Preview boop frame</button><label class="check"><input id="art-animate" type="checkbox" checked> Animate preview</label><label for="art-import">Import .svp pack</label><input id="art-import" type="file" accept=".svp,application/octet-stream"><div class="actions"><button id="art-export" class="secondary">Export .svp</button><button id="art-save">Save new pack</button><button id="art-publish" class="publish">Publish saved pack</button><button id="art-delete" class="danger">Delete saved pack</button></div></section>
-<aside class="panel"><h2>Published state</h2><p id="art-revision">—</p><p id="art-active">—</p><div class="screen"><canvas id="art-published" width="80" height="60" aria-label="Published artwork first frame"></canvas></div><p class="note">Publication is not delivery confirmation. To return to a primitive mood, publish it from the original editor.</p></aside></div></div></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Animation editor · Svinka Studio</title>
+  <link rel="stylesheet" href="./artwork.css">
+  <script type="module" src="./artwork-page.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="bar">
+      <a class="brand" href="./"><canvas id="logo" width="16" height="16" aria-hidden="true"></canvas>Svinka Studio</a>
+      <nav aria-label="Studio"><a href="./">Moods</a><a href="./artwork.html" aria-current="page">Artwork</a><a href="./surprises.html">Surprises</a></nav>
+      <form id="art-login" autocomplete="off">
+        <input aria-label="Admin token" id="art-token" type="password" placeholder="Admin token" required autocomplete="off">
+        <button class="dark">Connect</button>
+      </form>
+      <button id="art-logout" hidden>Disconnect</button>
+    </div>
+  </header>
+  <main>
+    <div class="title-row">
+      <div><h1>Animation editor</h1><p id="art-status" role="status" aria-live="polite">Edit the sample or start a new pack. Connect to save and publish.</p></div>
+      <div class="row"><button id="art-new">+ New pack</button><button id="art-export">Export .svp</button></div>
+    </div>
+    <div id="art-workspace">
+      <aside class="tools">
+        <section>
+          <h2>Drawing tools</h2>
+          <div id="tools" class="two">
+            <button data-tool="pen" aria-pressed="true">Pencil</button>
+            <button data-tool="erase" aria-pressed="false">Eraser</button>
+            <button data-tool="fill" aria-pressed="false">Fill</button>
+            <button data-tool="pick" aria-pressed="false">Pick color</button>
+          </div>
+          <div class="row"><label for="size">Brush size</label><select id="size"><option value="1">1 px</option><option value="3">3 px</option><option value="5">5 px</option><option value="9">9 px</option></select></div>
+          <div class="rule"></div>
+          <div class="row"><label for="ink">Color</label><input id="ink" type="color" value="#ff4040"></div>
+          <div id="swatches" aria-label="Color palette"></div>
+          <div class="row"><label for="paper">Background</label><input id="paper" type="color" value="#000000"></div>
+          <button class="wide" id="clear">Clear frame</button>
+        </section>
+        <section>
+          <h2>Text</h2>
+          <input id="caption" aria-label="Caption" placeholder="Sweet dreams" maxlength="48" autocomplete="off">
+          <div class="row">
+            <select aria-label="Font" id="font"><option value="sans-serif">Sans</option><option value="serif">Serif</option><option value="monospace">Mono</option></select>
+            <select aria-label="Maximum font size" id="text-size"><option value="8">8 px</option><option value="12" selected>12 px</option><option value="16">16 px</option></select>
+          </div>
+          <select id="position" aria-label="Text position"><option value="bottom">Bottom</option><option value="middle">Center</option><option value="top">Top</option></select>
+          <label class="check"><input type="checkbox" id="all-frames">Apply to all frames</label>
+          <button id="stamp" class="wide">Add text</button>
+        </section>
+      </aside>
+      <div class="center">
+        <section class="drawing">
+          <div class="row">
+            <h2 id="frame-title">Frame 1</h2>
+            <div class="row"><button id="undo" title="Ctrl or Cmd + Z">Undo</button><button id="redo" title="Ctrl or Cmd + Shift + Z">Redo</button></div>
+          </div>
+          <div class="board"><canvas id="art-canvas" width="80" height="60" aria-label="Selected frame. Draw with a mouse, pen or touch."></canvas></div>
+          <div class="row info"><span>80 × 60 px · RGB332</span><span id="coords"></span><label class="check"><input type="checkbox" id="grid">Pixel grid</label></div>
+        </section>
+        <section class="timeline">
+          <div class="row"><h2>Timeline <span id="count"></span></h2><button id="add">+ Frame</button></div>
+          <div id="art-frames" aria-label="Frames"></div>
+          <div class="row frame-actions">
+            <button id="left" aria-label="Move frame left">←</button><button id="right" aria-label="Move frame right">→</button>
+            <button id="duplicate">Duplicate</button><button id="remove">Remove</button>
+          </div>
+          <label class="check"><input id="art-boop" type="checkbox">Reserve last frame for boops</label>
+        </section>
+        <section class="import">
+          <h2>Import</h2>
+          <div class="row">
+            <button id="choose-image">Add image</button><button id="choose-gif">Open GIF</button>
+            <button id="choose-pack">Open .svp</button><button id="example">Load sample</button>
+          </div>
+          <input hidden id="art-image" type="file" accept="image/png,image/jpeg,image/webp">
+          <input hidden id="art-gif" type="file" accept="image/gif,.gif">
+          <input hidden id="art-import" type="file" accept=".svp,application/octet-stream">
+          <small>Images add a frame. GIF and .svp files replace the timeline.</small>
+        </section>
+      </div>
+      <aside class="side">
+        <section>
+          <div class="row"><h2>Device preview</h2><span id="playing"></span></div>
+          <canvas id="art-preview" width="80" height="60" aria-label="Playback preview"></canvas>
+          <div class="row"><label class="check"><input id="art-animate" type="checkbox" checked>Play loop</label><button id="art-preview-boop">Boop</button></div>
+          <div class="row"><label for="art-duration">Frame time (ms)</label><input id="art-duration" type="number" min="250" max="5000" step="1" value="500" required></div>
+        </section>
+        <section class="save">
+          <div class="row"><h2>Artwork pack</h2><span id="draft"></span></div>
+          <label for="art-id">Pack ID</label><input id="art-id" maxlength="24" spellcheck="false" autocomplete="off" placeholder="cloud_nap">
+          <label for="group">Collection (optional)</label><input id="group" list="groups" maxlength="21" placeholder="e.g. bedtime" autocomplete="off" spellcheck="false">
+          <datalist id="groups"></datalist>
+          <small id="full-id"></small>
+          <button id="art-save" class="dark wide">Save new pack</button>
+          <button id="art-publish" class="primary wide">Publish saved pack</button>
+          <div class="published"><div><h3>Published</h3><span id="art-active">Disconnected</span> <span id="art-revision"></span></div><canvas hidden id="art-published" width="80" height="60" aria-label="Published artwork"></canvas></div>
+        </section>
+        <section>
+          <div class="row"><h2>Library</h2><button id="art-refresh">Refresh</button></div>
+          <select aria-label="Filter library by collection" id="filter"><option>All collections</option></select>
+          <div id="art-list"></div>
+          <button id="art-delete" class="danger wide">Delete saved pack</button>
+        </section>
+      </aside>
+    </div>
+    <div id="feedback" hidden aria-hidden="true"></div>
+  </main>
+</body>
+</html>
