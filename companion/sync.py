@@ -128,10 +128,12 @@ class Synchronizer:
 
 
 class ArtworkSynchronizer(Synchronizer):
-    def __init__(self, *args, share_delivery=False, share_boops=False, **kwargs):
+    def __init__(self, *args, share_delivery=False, share_boops=False, receive_boops=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.share_delivery = share_delivery
         self.share_boops = share_boops
+        self.receive_boops = receive_boops
+        self.next_claim = 0
         self.remote_current = False
         self.last_report = None
         self.last_boop = float('-inf')
@@ -165,6 +167,20 @@ class ArtworkSynchronizer(Synchronizer):
         if self.client is None:
             self.boops.clear()
             self.last_report = None
+        if (self.receive_boops and self.client is not None and self.remote_current
+                and not self.dirty and self.clock() >= self.next_claim):
+            try:
+                if self.remote.claim_boop():
+                    self.client.request('boop')
+            except RemoteError:
+                LOG.debug('Remote boops unavailable')
+            except (LinkError, DeviceError, OSError):
+                self.close()
+                self.dirty = True
+                self.next_usb = self.clock() + USB_RETRY
+                self.boops.clear()
+            finally:
+                self.next_claim = self.clock() + 3
         if self.remote_current and self.boops:
             recorded, ident = self.boops.popleft()
             # Never upload a backlog of touches after an outage or reconnection.

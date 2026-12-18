@@ -8,7 +8,7 @@
 4. In **Connection** check Server, USB and Delivery. Publish a mood from Studio and check the desired revision and verified readback. A verified readback refers to the last check.
 5. To change USB selection or opt into reporting, use **Pause → Settings → Save settings → Start / Resume**. Startup at login is separate and optional in packaged builds.
 
-Pairing replaces the local connection and resets USB selection to automatic and both sharing options to off. Existing installations resume with their saved settings until explicitly paired again. The manual device-token flow still works with older servers. No ESP32 firmware changes are required.
+Pairing replaces the local connection and resets USB selection to automatic and all optional sharing and remote reaction controls to off. Existing installations resume with their saved settings until explicitly paired again. The manual device-token flow still works with older servers. No ESP32 firmware changes are required.
 
 ### Code lifetime and revocation
 
@@ -124,3 +124,7 @@ Linux headless CI: `SVINKA_GUI_TEST=1 xvfb-run -a python -m unittest discover -s
 ## Optional interaction sharing
 
 Starting with the updated companion, delivery receipts and physical boop reporting can be enabled independently in the settings while paused. Both default to disabled, including upgrade from schema 1. See [Scheduled surprises and sharing](interactions.md) for consent and operation.
+
+## Remote boops and photos
+
+Go to **Connection → Memories** to see the shared album. To receive short reactions, pause sync and enable **Allow short boops sent from Studio** in Settings. Save, then resume. See [Together](together.md) for privacy, compatibility and the touchscreen game.

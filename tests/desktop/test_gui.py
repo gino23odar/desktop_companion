@@ -60,8 +60,32 @@ class GuiTests(unittest.TestCase):
                 start.assert_called_once()
                 self.assertEqual(app.tabs.select(), str(app.home))
                 self.assertEqual(app.settings.url, 'https://buddy.example.org')
-                self.assertFalse(app.settings.share_boops or app.settings.share_delivery)
+                self.assertFalse(app.settings.share_boops or app.settings.share_delivery or app.settings.receive_boops)
                 self.assertEqual(app.store.remote(app.settings).token, token)
                 self.assertNotIn(token, app.store.path.read_text())
+            finally:
+                root.destroy()
+
+    def test_view_shared_memory_without_usb(self):
+        import time
+        import tkinter as tk
+        from companion.desktop.gallery import Gallery
+        with patch('companion.desktop.gallery.ArtworkRemote') as remote:
+            remote.return_value.memories.return_value = ['trip']
+            remote.return_value.memory.return_value = bytes(range(256)) * 18 + bytes(192)
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                album = Gallery(root)
+                album.open(None)
+                deadline = time.monotonic() + 3
+                while not album.image and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(.01)
+                self.assertEqual(album.picker.get(), 'trip')
+                self.assertEqual((album.image.width(), album.image.height()), (320, 240))
+                album.close()
+                self.assertIsNone(album.image)
+                self.assertIsNone(album.remote)
             finally:
                 root.destroy()

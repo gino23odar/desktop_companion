@@ -13,6 +13,7 @@ from .pairing import PairingError, parse_invite, redeem
 from .settings import NativeVault, SettingsError, SettingsStore, data_dir
 from . import startup
 from .worker import Worker
+from .gallery import Gallery
 
 LOG = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ class App:
         self.auto = tk.BooleanVar()
         self.share_delivery = tk.BooleanVar(value=False)
         self.share_boops = tk.BooleanVar(value=False)
+        self.receive_boops = tk.BooleanVar(value=False)
         self.status = tk.StringVar(value='Paused')
         self.build()
         self.root.protocol('WM_DELETE_WINDOW', self.hide_or_quit)
@@ -58,6 +60,7 @@ class App:
                 self.selector.set(self.settings.selector)
                 self.share_delivery.set(self.settings.share_delivery)
                 self.share_boops.set(self.settings.share_boops)
+                self.receive_boops.set(self.settings.receive_boops)
                 self.notice.set('Saved configuration loaded.')
                 self.tabs.select(self.home)
         except SettingsError as exc:
@@ -120,6 +123,8 @@ class App:
         self.start_button.pack(side='left')
         self.pause_button = ttk.Button(actions, text='Pause', command=self.pause)
         self.pause_button.pack(side='left', padx=5)
+        self.gallery = Gallery(self.root)
+        ttk.Button(actions, text='Memories', command=self.open_gallery).pack(side='right')
         ttk.Separator(self.home).pack(fill='x', pady=8)
         ttk.Label(self.home, text='Pause before editing settings or pairing again.', wraplength=390).pack(anchor='w')
         ttk.Label(self.home, text=f'Logs: {self.directory / "companion.log"}', wraplength=390, foreground='#666666').pack(anchor='w', pady=10)
@@ -143,15 +148,26 @@ class App:
         self.boops_check=ttk.Checkbutton(settings,text='Share physical touchscreen boops with the sender',variable=self.share_boops)
         self.boops_check.grid(row=6,column=0,columnspan=2,sticky='w',pady=3)
         ttk.Label(settings,text='Optional. Boops send only a random event ID; the server records its receipt time.',wraplength=365).grid(row=7,column=0,columnspan=2,sticky='w')
+        self.receive_check=ttk.Checkbutton(settings,text='Allow short boops sent from Studio',variable=self.receive_boops)
+        self.receive_check.grid(row=8,column=0,columnspan=2,sticky='w',pady=3)
         self.save_button=ttk.Button(settings,text='Save settings',command=self.save)
-        self.save_button.grid(row=8,column=0,sticky='w',pady=7)
+        self.save_button.grid(row=9,column=0,sticky='w',pady=7)
         self.forget_button=ttk.Button(settings,text='Forget connection',command=self.forget)
-        self.forget_button.grid(row=8,column=1,sticky='e',pady=7)
+        self.forget_button.grid(row=9,column=1,sticky='e',pady=7)
         self.startup_check=ttk.Checkbutton(outer,text='Start automatically at login',variable=self.auto,command=self.change_startup)
         self.startup_check.pack(anchor='w',pady=8)
         if not startup.supported(): self.startup_check.state(['disabled'])
         ttk.Label(outer,textvariable=self.notice,wraplength=420,justify='left').pack(anchor='w',fill='x',pady=(4,0))
 
+
+    def open_gallery(self):
+        if self.settings is None:
+            self.notice.set('Pair a PC to see shared memories.')
+            return
+        try:
+            self.gallery.open(self.ensure_store().remote(self.settings))
+        except SettingsError as exc:
+            self.notice.set(str(exc))
 
     def pair(self):
         if self.running() or self.quitting or self.pairing:
@@ -189,6 +205,7 @@ class App:
             self.notice.set(error)
             return
         try:
+            self.gallery.close()
             self.settings, warning = self.ensure_store().save(url, 'auto', '', token)
         except SettingsError as exc:
             self.notice.set(f'{exc} Request a new code to retry.')
@@ -197,6 +214,7 @@ class App:
         self.mode.set('auto')
         self.selector_state()
         self.share_boops.set(False)
+        self.receive_boops.set(False)
         self.share_delivery.set(False)
         self.tabs.select(self.home)
         self.start_sync()
@@ -208,6 +226,7 @@ class App:
         if origin != self.sharing_origin:
             self.share_delivery.set(False)
             self.share_boops.set(False)
+            self.receive_boops.set(False)
             self.sharing_origin = origin
 
     def selector_state(self):
@@ -227,8 +246,10 @@ class App:
     def save(self):
         if self.running() or self.quitting or self.pairing: return
         try:
+            self.gallery.close()
             self.settings, warning = self.ensure_store().save(self.url.get(), self.mode.get(), self.selector.get(), self.token.get(),
-                share_delivery=self.share_delivery.get(), share_boops=self.share_boops.get())
+                share_delivery=self.share_delivery.get(), share_boops=self.share_boops.get(),
+                receive_boops=self.receive_boops.get())
             self.token.set('')
             self.url.set(self.settings.url)
             self.tabs.select(self.home)
@@ -242,10 +263,12 @@ class App:
         if self.running() or self.quitting or self.pairing: return
         if not messagebox.askyesno('Forget connection','Remove the saved device token and its local publication cache? This does not erase the device or server.',parent=self.root): return
         try:
+            self.gallery.close()
             self.ensure_store().forget()
             self.settings = None
             self.share_delivery.set(False)
             self.share_boops.set(False)
+            self.receive_boops.set(False)
             self.token.set('')
             self.tabs.select(self.setup_tab)
             self.invite.set('')
@@ -259,7 +282,8 @@ class App:
             self.settings = store.load()
             if self.settings is None: raise SettingsError('Save a server origin and device token first.')
             if (self.url.get().strip().rstrip('/') != self.settings.url or self.mode.get() != self.settings.mode or self.selector.get().strip() != self.settings.selector or self.token.get()
-                    or self.share_delivery.get() != self.settings.share_delivery or self.share_boops.get() != self.settings.share_boops):
+                    or self.share_delivery.get() != self.settings.share_delivery or self.share_boops.get() != self.settings.share_boops
+                    or self.receive_boops.get() != self.settings.receive_boops):
                 raise SettingsError('Save your edited settings before starting.')
             self.worker = Worker(store.remote(self.settings), self.settings.options())
             self.worker.start()
@@ -303,11 +327,13 @@ class App:
         self.tray_ready=False
 
     def hide_or_quit(self):
+        self.gallery.close()
         if self.tray is not None and getattr(self,'tray_ready',False) and not self.quitting:
             self.root.withdraw()
         else: self.quit()
 
     def quit(self):
+        self.gallery.close()
         self.quitting=True
         self.root.deiconify()
         self.pause()
@@ -345,7 +371,7 @@ class App:
         else:
             self.hint.set('')
         editable=not active and not self.quitting and not self.pairing
-        for widget in (self.pair_button,self.invite_entry,self.url_entry,self.token_entry,self.save_button,self.forget_button,self.start_button,self.delivery_check,self.boops_check): widget.configure(state='normal' if editable else 'disabled')
+        for widget in (self.pair_button,self.invite_entry,self.url_entry,self.token_entry,self.save_button,self.forget_button,self.start_button,self.delivery_check,self.boops_check,self.receive_check): widget.configure(state='normal' if editable else 'disabled')
         self.mode_entry.configure(state='readonly' if editable else 'disabled')
         self.selector_entry.configure(state='normal' if editable and self.mode.get()!='auto' else 'disabled')
         self.pause_button.configure(state='normal' if active and not self.worker.stop.is_set() else 'disabled')
