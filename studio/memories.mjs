@@ -1,7 +1,7 @@
 import {StudioApi} from './api.mjs';
 import {stillFrame} from './artwork-import.mjs';
 import {addText} from './artwork-text.mjs';
-import {decodePack, encodePack, paintFrame, fromBase64, toBase64} from './artwork-model.mjs';
+import {decodePack, encodePack, paintFrame, fromBase64, toBase64, WIDTH, HEIGHT} from './artwork-model.mjs';
 
 const el = id => document.getElementById(id);
 const status = text => { el('status').textContent = text; };
@@ -80,7 +80,15 @@ function caption() {
   if (!source) return;
   const text = el('caption').value.trim();
   try {
-    frame = text ? addText(source, {text, font:'sans-serif', position:'bottom', color:'#ffffff', size:10}) : source;
+    frame = source;
+    if (text) {
+      // Dim the caption band in RGB332 so the text stays visible on bright photos.
+      const shaded = source.slice();
+      for (let i = WIDTH * (HEIGHT - 16); i < shaded.length; i++) {
+        shaded[i] = (shaded[i] & 0x90) >> 2;
+      }
+      frame = addText(shaded, {text, font:'sans-serif', position:'bottom', color:'#ffffff', size:10});
+    }
     paintFrame(el('draft'), frame);
     el('share').disabled = false;
     status('Preview ready. Check the caption before sharing.');
