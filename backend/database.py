@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from .models import ActiveMood, Mood, default_mood
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class NotFound(Exception):
@@ -55,8 +55,10 @@ class Database:
                 # Fail rather than silently reseed an inconsistent database.
                 self._read_active(conn)
                 return
-            if version == 1:
-                self._migrate_artwork(conn)
+            if version in (1, 2):
+                if version == 1:
+                    self._migrate_artwork(conn)
+                self._migrate_interactions(conn)
                 self._read_active(conn)
                 return
             if version != 0:
@@ -77,12 +79,18 @@ class Database:
             conn.execute("INSERT INTO active_state VALUES (1, 1, ?, ?)",
                          (definition, utc_now()))
             self._migrate_artwork(conn)
+            self._migrate_interactions(conn)
+
+    @staticmethod
+    def _migrate_interactions(conn):
+        from .interactions import migrate_interactions
+        migrate_interactions(conn)
 
     @staticmethod
     def _migrate_artwork(conn):
         conn.execute("CREATE TABLE artworks (id TEXT PRIMARY KEY NOT NULL, pack TEXT NOT NULL)")
         conn.execute("ALTER TABLE active_state ADD COLUMN artwork_id TEXT")
-        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.execute("PRAGMA user_version = 2")
 
     @staticmethod
     def _read_active(conn):
@@ -131,19 +139,24 @@ class Database:
             self._get(conn, mood_id)
             if self._read_active(conn).mood.id == mood_id:
                 raise Conflict("Cannot delete the published mood; activate another mood first")
+            if conn.execute("SELECT 1 FROM scheduled_publications WHERE status='pending' AND kind='mood' AND target_id=?", (mood_id,)).fetchone():
+                raise Conflict("Cannot delete a scheduled mood; cancel its schedule first")
             conn.execute("DELETE FROM moods WHERE id = ?", (mood_id,))
 
     def activate(self, mood_id):
         # Serialize concurrent writers so two distinct publications cannot
         # read the same old revision and overwrite each other's increment.
         with self.connection(write=True) as conn:
-            mood = self._get(conn, mood_id)
-            active = self._read_active(conn)
-            if canonical(mood) == canonical(active.mood) and self._artwork_id(conn) is None:
-                return active
-            conn.execute("UPDATE active_state SET revision = revision + 1, definition = ?, published_at = ?, artwork_id = NULL WHERE singleton = 1",
-                         (canonical(mood), utc_now()))
-            return self._read_active(conn)
+            return self.activate_in(conn, mood_id, utc_now())
+
+    def activate_in(self, conn, mood_id, published_at):
+        mood = self._get(conn, mood_id)
+        active = self._read_active(conn)
+        if canonical(mood) == canonical(active.mood) and self._artwork_id(conn) is None:
+            return active
+        conn.execute("UPDATE active_state SET revision = revision + 1, definition = ?, published_at = ?, artwork_id = NULL WHERE singleton = 1",
+                     (canonical(mood), published_at))
+        return self._read_active(conn)
 
     @staticmethod
     def _artwork_id(conn):
@@ -178,6 +191,8 @@ class Database:
             self._artwork(conn, artwork_id)
             if self._artwork_id(conn) == artwork_id:
                 raise Conflict("Cannot delete published artwork")
+            if conn.execute("SELECT 1 FROM scheduled_publications WHERE status='pending' AND kind='artwork' AND target_id=?", (artwork_id,)).fetchone():
+                raise Conflict("Cannot delete scheduled artwork; cancel its schedule first")
             conn.execute("DELETE FROM artworks WHERE id = ?", (artwork_id,))
 
     def _active_v2(self, conn):
@@ -198,8 +213,11 @@ class Database:
 
     def activate_artwork(self, artwork_id):
         with self.connection(write=True) as conn:
-            self._artwork(conn, artwork_id)
-            if self._artwork_id(conn) != artwork_id:
-                conn.execute("UPDATE active_state SET revision = revision + 1, artwork_id = ?, published_at = ? WHERE singleton = 1",
-                             (artwork_id, utc_now()))
-            return self._active_v2(conn)
+            return self.activate_artwork_in(conn, artwork_id, utc_now())
+
+    def activate_artwork_in(self, conn, artwork_id, published_at):
+        self._artwork(conn, artwork_id)
+        if self._artwork_id(conn) != artwork_id:
+            conn.execute("UPDATE active_state SET revision = revision + 1, artwork_id = ?, published_at = ? WHERE singleton = 1",
+                         (artwork_id, published_at))
+        return self._active_v2(conn)

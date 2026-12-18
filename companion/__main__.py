@@ -29,8 +29,11 @@ def build_parser():
     selection.add_argument("--usb-serial", help="Select a CP210x bridge by USB serial number")
     parser.add_argument("--verbose", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("ports", "hello", "ping", "info", "boop", "get-mood", "reset-mood", "watch", "sync", "art-status", "art-clear"):
+    for name in ("ports", "hello", "ping", "info", "boop", "get-mood", "reset-mood", "watch", "art-status", "art-clear"):
         commands.add_parser(name)
+    sync = commands.add_parser("sync")
+    sync.add_argument("--share-delivery", action="store_true", help="Share verified publication receipts with the sender")
+    sync.add_argument("--share-boops", action="store_true", help="Share physical touch events with the sender")
     commands.add_parser("set-mood").add_argument("file", type=Path)
     commands.add_parser("art-load").add_argument("file", type=Path)
     commands.add_parser("art-init").add_argument("--confirm-format", action="store_true", required=True)
@@ -53,7 +56,7 @@ def main(argv=None):
         options = dict(explicit=args.port, usb_serial=args.usb_serial,
                        on_event=event_output)
         if args.command == "sync":
-            run_sync(RemoteSettings.from_env(), **options)
+            run_sync(RemoteSettings.from_env(), share_delivery=args.share_delivery, share_boops=args.share_boops, **options)
             return 0
         if args.command == "watch":
             watch(**options)

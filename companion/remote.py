@@ -1,4 +1,4 @@
-"""Read-only authenticated HTTP transport. No redirects or implicit proxies."""
+"""Authenticated publication and opt-in device reporting transport. No redirects or implicit proxies."""
 import json
 from http.client import HTTPException
 import os
@@ -94,3 +94,20 @@ class ArtworkRemote(RemoteClient):
     endpoint = "/api/v2/active"
     max_bytes = 64 * 1024
     validator = staticmethod(validate_v2)
+
+    def report(self, path, payload):
+        if path not in ('/api/v1/delivery', '/api/v1/boops'):
+            raise ValueError('Unsupported reporting endpoint')
+        request = Request(self.url + path, data=json.dumps(payload, separators=(',', ':')).encode('utf-8'), headers={
+            'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache',
+        }, method='POST')
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                if response.status != 204:
+                    raise RemoteError('Unexpected reporting response')
+        except HTTPError as exc:
+            exc.close()
+            raise RemoteError(f'API HTTP {exc.code}') from None
+        except (URLError, OSError, HTTPException, ValueError):
+            raise RemoteError('Device reporting unavailable') from None
