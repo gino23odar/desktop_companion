@@ -1,0 +1,6 @@
+.env
+backups/
+*.sqlite3
+*.sqlite3-*
+*.tmp
+.env.rotate-*

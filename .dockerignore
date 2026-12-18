@@ -1,0 +1,14 @@
+**
+!backend/
+!backend/**
+!companion/
+!companion/**
+!studio/
+!studio/**
+!deploy/
+!deploy/Dockerfile
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.sqlite3*
+**/data/
