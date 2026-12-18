@@ -84,6 +84,7 @@ async function refresh(catalog = false) {
   }
   const canvas = el('preview');
   el('current').textContent = active.artwork?.id ?? active.mood.id;
+  el('message').textContent = active.artwork ? '' : active.mood.message;
   canvas.width = active.artwork ? 80 : 320;
   canvas.height = active.artwork ? 60 : 240;
   if (active.artwork) paintFrame(canvas, decodePack(fromBase64(active.artwork.pack)).frames[0]);
@@ -159,7 +160,7 @@ el('logout').onclick = () => {
   el('dashboard').hidden = el('logout').hidden = true;
   el('send').reset();
   el('preview').width = 320;
-  for (const id of ['favorites','target','current','receipt','inbox']) el(id).replaceChildren();
+  for (const id of ['favorites','target','current','message','receipt','inbox']) el(id).replaceChildren();
   el('alerts').setAttribute('aria-pressed','false');
   el('alerts').textContent = 'Enable alerts while open';
   status('Disconnected.');

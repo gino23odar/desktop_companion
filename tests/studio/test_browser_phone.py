@@ -90,3 +90,12 @@ class PhoneTests(unittest.TestCase):
             self.loc('#submit').click()
             expect(self.loc('#status')).to_contain_text('Published')
             expect(self.loc('#note')).to_have_value('')
+            expect(self.loc('#message')).to_have_text('Miss you')
+        posted = self.page.request.post(self.url.split('/studio/')[0] + '/api/v1/boops',
+                                        headers={'Authorization': 'Bearer ' + 'd'*43},
+                                        data={'event_id': 'f'*32})
+        self.assertEqual(posted.status, 204)
+        self.page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(self.loc('#status')).to_contain_text('sent a boop')
+        self.loc('#logout').click()
+        expect(self.loc('#message')).to_be_empty()

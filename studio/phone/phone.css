@@ -22,7 +22,9 @@ button:disabled { opacity:.65 }
 .primary { color:white; background:#9b2852; border-color:#9b2852 }
 .live { background:#392740; color:white }
 .live p,.live small { color:#ffcfd8 }
-canvas { width:42%; border-radius:.85rem; image-rendering:pixelated; flex-shrink:0 }
+canvas { width:42%; border-radius:.85rem; flex-shrink:0 }
+canvas[width="80"] { image-rendering:pixelated }
+#message:not(:empty) { font-size:1rem; color:white; margin:.3rem 0 }
 .row { align-items:end }
 #star { font-size:1.5rem; width:50px; height:46px; padding:0 }
 #favorites { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.75rem }
