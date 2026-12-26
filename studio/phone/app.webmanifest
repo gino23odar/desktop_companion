@@ -1,0 +1,13 @@
+{
+  "name": "Svinka Pocket Studio",
+  "short_name": "Svinka",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fff5ed",
+  "theme_color": "#fff5ed",
+  "icons": [
+    {"src":"svinka-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"svinka-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}

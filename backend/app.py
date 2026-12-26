@@ -47,7 +47,7 @@ def create_app(settings: Settings | None = None, *, production: bool = False):
             if request.url.path.endswith(".mjs") and response.status_code == 200:
                 response.headers["Content-Type"] = "text/javascript; charset=utf-8"
             response.headers["Content-Security-Policy"] = (
-                "default-src 'none'; script-src 'self'; style-src 'self'; "
+                "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'; style-src 'self'; "
                 "connect-src 'self'; img-src 'self'; base-uri 'none'; "
                 "form-action 'none'; frame-ancestors 'none'"
             )

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fff5ed">
+  <title>Svinka · Pocket Studio</title>
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="apple-touch-icon" href="./svinka-192.png">
+  <link rel="stylesheet" href="./phone.css">
+  <script type="module" src="./phone.mjs"></script>
+</head>
+<body>
+<main>
+  <header><img src="./svinka-192.png" width="48" height="48" alt="">
+    <div><small>POCKET STUDIO</small><h1>Svinka</h1></div>
+    <button id="logout" hidden>Disconnect</button>
+  </header>
+  <p id="status" role="status">Connect to send a little surprise.</p>
+  <form id="login" autocomplete="off">
+    <label>Admin token<input id="token" type="password" autocomplete="off" required spellcheck="false" autocapitalize="none"></label>
+    <p>Your token stays in this tab until you disconnect or reload.</p>
+    <button class="primary">Connect</button>
+  </form>
+  <div id="dashboard" hidden>
+    <section class="live">
+      <div><small>PUBLISHED</small><h2 id="current"></h2><p id="message"></p><p id="receipt"></p></div>
+      <canvas id="preview" width="320" height="240" role="img" aria-label="Published design"></canvas>
+    </section>
+    <section>
+      <h2>Send a favorite</h2>
+      <p>Tap once to publish immediately.</p>
+      <div id="favorites"></div>
+    </section>
+    <form id="send" autocomplete="off">
+      <h2>Send a surprise</h2>
+      <div class="row">
+        <label>Design<select id="target"></select></label>
+        <button type="button" id="star" aria-label="Favorite on this phone" aria-pressed="false">☆</button>
+      </div>
+      <label id="note-field" hidden>Love note · optional<input id="note" maxlength="24" placeholder="Show for 5 minutes"></label>
+      <label>When<select id="when"><option value="now">Right now</option><option value="later">Schedule for later</option></select></label>
+      <label id="time-field" hidden>Local time<input type="datetime-local" id="time"></label>
+      <button class="primary" id="submit">Publish now</button>
+    </form>
+    <section>
+      <h2>Boops</h2>
+      <p id="inbox" aria-live="polite"></p>
+      <button id="alerts" aria-pressed="false">Enable alerts while open</button>
+      <button id="refresh">Refresh</button>
+    </section>
+  </div>
+  <footer><a href="../surprises.html">Manage surprises</a><a href="../">Full Studio</a></footer>
+</main>
+</body>
+</html>
