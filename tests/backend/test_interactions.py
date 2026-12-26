@@ -114,11 +114,11 @@ class InteractionsTests(unittest.TestCase):
     def test_schema2_migration_preserves_catalog_and_active(self):
         self.db.activate_artwork('picture'); state=self.db.active_v2()
         with closing(sqlite3.connect(self.path)) as conn, conn:
-            for table in ('scheduled_publications','boop_events','delivery_receipt'): conn.execute(f'DROP TABLE {table}')
+            for table in ('scheduled_publications','boop_events','delivery_receipt','touch_challenge','previous_publication'): conn.execute(f'DROP TABLE {table}')
             conn.execute('PRAGMA user_version = 2')
         self.assertTrue(verify(self.path))
         self.db.initialize(); self.assertEqual(self.db.active_v2(),state); self.assertEqual(self.service.list_schedules(),[])
-        with self.db.connection() as conn: self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0],3)
+        with self.db.connection() as conn: self.assertEqual(conn.execute('PRAGMA user_version').fetchone()[0],4)
 
     def test_timezone_conversion(self):
         self.assertEqual(timestamp('2027-01-01T01:00:00-05:00'),'2027-01-01T06:00:00.000+00:00')

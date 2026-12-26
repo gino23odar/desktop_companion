@@ -39,6 +39,17 @@ class SurprisesBrowserTests(unittest.TestCase):
                         page.locator('#publish-at').fill((datetime.now()+timedelta(minutes=10)).strftime('%Y-%m-%dT%H:%M'))
                         page.locator('#schedule').click();expect(page.locator('#schedules')).to_contain_text('pending')
                         page.get_by_role('button',name='Cancel',exact=True).click();expect(page.locator('#schedules')).to_contain_text('cancelled')
+                        page.locator('#duration').select_option('60')
+                        page.locator('#note').fill('Miss you')
+                        page.locator('#send-now').click()
+                        expect(page.locator('#expires')).to_contain_text('Returns')
+                        page.locator('#finish').click()
+                        expect(page.locator('#finish')).to_be_hidden()
+                        page.locator('#rewards input').first.check()
+                        page.locator('#save-game').click()
+                        expect(page.locator('#game-help')).to_contain_text('Active')
+                        page.locator('#disable-game').click()
+                        expect(page.locator('#game-help')).to_have_text('Off')
                         d={'Authorization':'Bearer '+'d'*43}
                         with httpx.Client(base_url=url,headers=d,trust_env=False) as device:
                             state=device.get('/api/v2/active').json();self.assertEqual(device.post('/api/v1/delivery',json={'revision':state['revision'],'published_at':state['published_at'],'status':'verified'}).status_code,204)

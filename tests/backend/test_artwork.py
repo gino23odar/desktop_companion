@@ -63,4 +63,4 @@ class ArtworkApiTests(unittest.TestCase):
         with TestClient(create_app(Settings(legacy,'a'*43,'d'*43))) as other:
             v=other.get('/api/v2/active',headers=D).json();self.assertEqual(v['revision'],17);self.assertIsNone(v['artwork']);self.assertEqual(v['mood']['id'],'idle')
             self.assertEqual(other.post('/api/v1/artworks',headers=A,json=ART).status_code,201)
-        with closing(sqlite3.connect(legacy)) as c, c:self.assertEqual(c.execute('PRAGMA user_version').fetchone()[0],3)
+        with closing(sqlite3.connect(legacy)) as c, c:self.assertEqual(c.execute('PRAGMA user_version').fetchone()[0],4)

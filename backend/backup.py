@@ -28,7 +28,7 @@ def verify(path):
         if conn.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
             raise ValueError('SQLite integrity check failed')
         version = conn.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (2, SCHEMA_VERSION):
+        if version not in (2, 3, SCHEMA_VERSION):
             raise ValueError('Unsupported backup schema; migrate with the existing application first')
         conn.row_factory = sqlite3.Row
         for row in conn.execute('SELECT id, definition FROM moods'):
@@ -42,10 +42,11 @@ def verify(path):
         state = Database(path)._active_v2(conn)
         if state['artwork'] is not None:
             validate_artwork(state['artwork'])
-        if version == 3:
+        if version >= 3:
             from .interactions import ScheduleRequest, DeliveryRequest, BoopRequest, timestamp
             for row in conn.execute('SELECT * FROM scheduled_publications'):
-                ScheduleRequest(kind=row['kind'], target_id=row['target_id'], publish_at=row['publish_at'])
+                options = {k: row[k] for k in ('duration', 'repeat', 'note')} if version >= 4 else {}
+                ScheduleRequest(kind=row['kind'], target_id=row['target_id'], publish_at=row['publish_at'], **options)
                 timestamp(row['created_at'])
                 if row['status'] == 'pending':
                     table = 'moods' if row['kind'] == 'mood' else 'artworks'
@@ -57,6 +58,17 @@ def verify(path):
             for row in conn.execute('SELECT * FROM boop_events'):
                 BoopRequest(event_id=row['event_id'])
                 timestamp(row['received_at'])
+        if version >= 4:
+            from .personal import Challenge
+            db = Database(path)
+            for row in conn.execute('SELECT * FROM previous_publication'):
+                timestamp(row['expires_at'])
+                db._get(conn, Mood.model_validate_json(row['definition']).id)
+                if row['artwork_id']:
+                    db._artwork(conn, row['artwork_id'])
+            for row in conn.execute('SELECT * FROM touch_challenge'):
+                for choice in Challenge.model_validate_json(row['rule']).choices:
+                    choice.check(db, conn)
     return True
 
 
