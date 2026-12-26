@@ -15,7 +15,6 @@ Assuming PR-12 is merged, run in the repository:
 ```powershell
 git switch main
 git pull origin main
-git switch feat/production-deployment
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r backend/requirements-dev.txt
 python -m unittest discover -s tests/deployment -v
@@ -49,7 +48,7 @@ Get-ChildItem data/desk_buddy.sqlite3*
 Copy-Item data/desk_buddy.sqlite3 data/svinka-migration.sqlite3
 ```
 
-Only copy a cleanly closed schema-v2 or schema-v3 database with no `-wal`, `-shm` or `-journal` sidecars. Do not remove those files manually. Use SQLite's online backup if unsure. Windows PowerShell 5.1 redirects binary stdout as text; do NOT use `python -m backend.backup export > file` in that shell. Instead use `python -c "from pathlib import Path; from backend.backup import export_database; f=open('data/svinka-migration.sqlite3','wb'); export_database(Path('data/desk_buddy.sqlite3'),f); f.close()"` after backing up any existing migration file.
+Only copy a cleanly closed database supported by the installed backup tool with no `-wal`, `-shm` or `-journal` sidecars. Do not remove those files manually. Use SQLite's online backup if unsure. Windows PowerShell 5.1 redirects binary stdout as text; do NOT use `python -m backend.backup export > file` in that shell. Instead use `python -c "from pathlib import Path; from backend.backup import export_database; f=open('data/svinka-migration.sqlite3','wb'); export_database(Path('data/desk_buddy.sqlite3'),f); f.close()"` after backing up any existing migration file.
 
 Transfer the verified snapshot with SCP over SSH to a private directory on the server (replace USER, VPS_HOST, absolute destination):
 

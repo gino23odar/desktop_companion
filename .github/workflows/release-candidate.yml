@@ -1,0 +1,27 @@
+name: Assemble Svinka release candidate
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check main CI and collect matching installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python deploy/candidate.py "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Svinka-1.0.0-rc.1-${{ github.sha }}
+          path: dist/Svinka-1.0.0-rc.1/
+          if-no-files-found: error

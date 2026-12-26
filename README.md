@@ -5,6 +5,8 @@ An interactive, customizable ESP32-powered desktop
 companion with a touchscreen and remotely
 publishable moods.
 
+[Connect two PCs over HTTPS](docs/hosting.md) | [Build and test a release candidate](docs/release.md)
+
 ## Project vision
 
 desk_buddy is a USB-powered desk pet whose expressions,

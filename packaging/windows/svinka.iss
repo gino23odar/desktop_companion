@@ -1,7 +1,7 @@
 [Setup]
 AppId=SvinkaCompanionDesktop
 AppName=Svinka Companion
-AppVersion=0.3.0
+AppVersion=1.0.0-rc.1
 SetupIconFile=..\..\build\svinka.ico
 DefaultDirName={localappdata}\Programs\Svinka Companion
 DefaultGroupName=Svinka Companion
