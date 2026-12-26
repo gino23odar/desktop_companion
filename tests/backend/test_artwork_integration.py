@@ -11,7 +11,7 @@ import httpx
 import uvicorn
 from backend.app import create_app
 from backend.config import Settings
-from companion.artwork import inspect_pack
+from companion.artwork import inspect_pack, encode_pack
 from companion.remote import ArtworkRemote, RemoteSettings
 from companion.serial_client import SerialClient
 from companion.sync import ArtworkSynchronizer
@@ -20,10 +20,13 @@ from test_sync_integration import SimulatedPort
 
 class ArtworkPort(SimulatedPort):
     def __init__(self):
-        super().__init__();self.raw=None;self.stage=bytearray();self.commits=0
+        super().__init__();self.raw=None;self.stage=bytearray();self.commits=0;self.boops=0
     def write(self,data):
         req=json.loads(data);cmd=req['type']
         if cmd=='hello': reply={'type':'hello','device':'svinka','protocol':1,'firmware':'0.6.0','artwork':1}
+        elif cmd == 'boop':
+            self.boops += 1
+            reply = {'type':'ack','command':cmd}
         elif cmd.startswith('art_'):
             reply={'type':'ack','command':cmd}
             if cmd=='art_status':
@@ -67,5 +70,20 @@ class ArtworkIntegration(unittest.TestCase):
                         self.assertEqual(cache.load()['artwork']['id'],'sleepy_stars')
                         api.put('/api/v1/active',json={'mood_id':'idle'}).raise_for_status()
                         now[0]=25;sync.step();self.assertIsNone(port.raw)
+                        # Verify optional reactions against the live API and the real USB codec.
+                        api.post('/api/v1/remote-boops').raise_for_status()
+                        sync.step()
+                        self.assertEqual(port.boops, 0)
+                        sync.receive_boops = True
+                        sync.step()
+                        now[0] += 4
+                        sync.step()
+                        self.assertEqual(port.boops, 1)
+                        self.assertEqual(api.get('/api/v1/boops').json(), [])
+                        photo = bytes([0xEF]) * 4800
+                        pack = base64.b64encode(encode_pack([photo])).decode()
+                        api.post('/api/v1/memories', json={'id':'trip', 'pack':pack}).raise_for_status()
+                        self.assertEqual(sync.remote.memories(), ['trip'])
+                        self.assertEqual(sync.remote.memory('trip'), photo)
                 finally:sync.close()
             finally:server.should_exit=True;worker.join(10);self.assertFalse(worker.is_alive())

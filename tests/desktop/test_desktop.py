@@ -65,6 +65,17 @@ class SettingsTests(unittest.TestCase):
     def test_corrupt_config(self):
         self.store.path.write_text('{')
         with self.assertRaises(SettingsError): self.store.load()
+    def test_remote_boops_are_opt_in_on_upgrade_and_new_connection(self):
+        saved = self.save()
+        old = dict(saved.json(), schema=2)
+        del old['receive_boops']
+        self.assertFalse(Settings.parse(old).receive_boops)
+        self.assertNotIn('receive_boops', saved.options())
+        self.store.save(URL, 'auto', '', '', receive_boops=True)
+        self.assertTrue(self.store.load().options()['receive_boops'])
+        self.save(token=OTHER, url='https://new.example.org')
+        self.assertFalse(self.store.load().receive_boops)
+
     def test_strict_schema(self):
         s=self.save(); obj=s.json(); obj['token']=TOKEN
         with self.assertRaises(SettingsError): Settings.parse(obj)
@@ -72,7 +83,7 @@ class SettingsTests(unittest.TestCase):
         saved=self.save(); old={'schema':1,'url':saved.url,'mode':saved.mode,'selector':saved.selector,'credential_id':saved.credential_id}
         self.store.path.write_text(json.dumps(old)); restored=self.store.load()
         self.assertFalse(restored.share_delivery); self.assertFalse(restored.share_boops)
-        self.assertEqual(restored.json()['schema'],2)
+        self.assertEqual(restored.json()['schema'],3)
     def test_sharing_preferences_are_explicit(self):
         saved,_=self.store.save(URL,'auto','',TOKEN,share_delivery=True,share_boops=True)
         self.assertTrue(self.store.load().share_delivery);self.assertTrue(self.store.load().share_boops)

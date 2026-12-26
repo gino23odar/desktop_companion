@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Svinka · Together</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./memories.css">
+  <script type="module" src="./memories.mjs"></script>
+</head>
+<body>
+<main>
+  <a href="./">← Studio</a>
+  <p class="eyebrow">SVINKA / TOGETHER</p>
+  <h1>Little memories</h1>
+  <form id="login" class="panel" autocomplete="off">
+    <label for="token">Admin token</label>
+    <div class="inline"><input id="token" type="password" required autocomplete="off" spellcheck="false" autocapitalize="none"><button>Connect</button></div>
+  </form>
+  <p id="status" role="status">Connect to share a photo or send a boop.</p>
+  <div id="workspace" hidden>
+    <div class="tools">
+      <button id="boop">Send a boop ♥</button>
+      <button id="logout" class="secondary">Disconnect</button>
+    </div>
+    <p>A boop expires in 15 seconds. Your buddy must allow remote boops in Companion.</p>
+    <div class="panes">
+      <section class="panel">
+        <h2>Make a keepsake</h2>
+        <form id="compose" autocomplete="off">
+          <label>Photo<input type="file" id="photo" accept="image/jpeg,image/png,image/webp" required></label>
+          <small>PNG, JPEG or WebP · up to 5 MiB and 4096 × 4096</small>
+          <canvas id="draft" width="80" height="60" aria-label="Photo preview"></canvas>
+          <label>Caption (optional)<input id="caption" maxlength="24" placeholder="Our first trip"></label>
+          <label>Artwork ID<input id="name" maxlength="24" required pattern="[a-z0-9_\-]{1,24}" autocapitalize="none" placeholder="our_trip"></label>
+          <small>Choose a new name using lowercase letters, digits, _ or -.</small>
+          <p>Only the 80 × 60 pixel preview is uploaded. All paired devices can browse shared photos in Companion. Publishing to the desk display is a separate action.</p>
+          <button id="share" disabled>Share photo</button>
+        </form>
+      </section>
+      <section class="panel">
+        <div class="section-head"><h2>Shared album</h2><button id="refresh" class="secondary">Refresh</button></div>
+        <p id="empty">No memories shared yet.</p>
+        <div id="album" hidden>
+          <label>Memory<select id="items"></select></label>
+          <canvas id="picture" width="80" height="60" aria-label="Shared memory"></canvas>
+          <div class="tools">
+            <button id="publish" class="publish">Show on Svinka</button>
+            <button id="unshare" class="secondary">Stop sharing</button>
+          </div>
+          <p>Removing a photo from this album keeps the saved artwork and any active or scheduled publication. Manage saved packs in the <a href="./artwork.html">animation editor</a>.</p>
+        </div>
+      </section>
+    </div>
+    <section class="panel"><h2>Catch a Heart</h2><p>On firmware 0.7.0, hold the touchscreen for 2½ seconds. Lift your finger and tap when the screen turns green. Your time stays on Svinka.</p></section>
+  </div>
+</main>
+</body>
+</html>

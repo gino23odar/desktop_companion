@@ -111,3 +111,48 @@ class ArtworkRemote(RemoteClient):
             raise RemoteError(f'API HTTP {exc.code}') from None
         except (URLError, OSError, HTTPException, ValueError):
             raise RemoteError('Device reporting unavailable') from None
+
+    def _optional(self, path, method='GET'):
+        request = Request(self.url + '/api/v1/' + path, method=method, headers={
+            'Authorization': 'Bearer ' + self.token, 'Accept': 'application/json',
+            'Cache-Control': 'no-cache',
+        })
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                if response.status != 200 or response.headers.get_content_type() != 'application/json':
+                    raise RemoteError('Unexpected response')
+                raw = response.read(8193)
+            if len(raw) > 8192:
+                raise RemoteError('Response too large')
+            return json.loads(raw)
+        except HTTPError as exc:
+            exc.close()
+            raise RemoteError(f'API HTTP {exc.code}') from None
+        except (URLError, OSError, HTTPException, ValueError, RecursionError):
+            raise RemoteError('Optional service unavailable') from None
+
+    def claim_boop(self):
+        result = self._optional('remote-boops/claim', 'POST')
+        if type(result) is not dict or set(result) != {'boop'} or type(result['boop']) is not bool:
+            raise RemoteError('Invalid boop response')
+        return result['boop']
+
+    def memories(self):
+        ids = self._optional('memories')
+        if type(ids) is not list or len(ids) > 128 or any(
+                type(x) is not str or not re.fullmatch(r'[a-z0-9_-]{1,24}', x) for x in ids):
+            raise RemoteError('Invalid gallery')
+        return ids
+
+    def memory(self, ident):
+        from .artwork import decode_pack, validate_artwork, FRAME_BYTES
+        if not re.fullmatch(r'[a-z0-9_-]{1,24}', ident):
+            raise RemoteError('Invalid memory ID')
+        try:
+            item = validate_artwork(self._optional('memories/' + ident))
+            raw = decode_pack(item['pack'])
+            if item['id'] != ident or len(raw) != FRAME_BYTES + 12:
+                raise ValueError
+            return raw[8:-4]
+        except ValueError:
+            raise RemoteError('Invalid shared memory') from None

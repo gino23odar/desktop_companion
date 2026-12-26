@@ -14,6 +14,7 @@
 #include "MoodStorage.h"
 #include "PreferencesBackend.h"
 #include "ArtworkPlayer.h"
+#include "ReactionGame.h"
 
 
 // --------------------------------------------------
@@ -51,7 +52,7 @@ Mood activeMood = MoodModel::defaultMood();
 
 AnimationFrame displayedFrame{};
 
-bool wasTouched = false;
+ReactionGame game;
 
 bool booping = false;
 
@@ -111,7 +112,8 @@ const Mood& getActiveMood() {
 
 
 void showActiveMood() {
-    
+    if (game.active()) return;
+
     if (ArtworkPlayer::show()) {
         return;
     }
@@ -163,8 +165,8 @@ bool applyMood(const Mood& mood) {
 
 void updateAnimation() {
 
-    // Normal animations are suspended during boops.
-    if (booping) {
+    // Give the reaction or game exclusive access to the display.
+    if (booping || game.active()) {
         return;
     }
 
@@ -191,6 +193,7 @@ void updateAnimation() {
 // --------------------------------------------------
 
 void startBoop() {
+    if (game.active()) return;
 
     booping = true;
 
@@ -208,18 +211,54 @@ void startBoop() {
 }
 
 
-void updateTouch() {
-
-    bool isTouched = touch.touched();
-
-    if (isTouched && !wasTouched) {
-
-        startBoop();
-
-        SerialProtocol::emitBoopEvent();
+void drawGame() {
+    using Phase = ReactionGame::Phase;
+    const auto phase = game.phase();
+    const bool go = phase == Phase::Go;
+    tft.fillScreen(go ? 0x244B : 0x2127);
+    tft.setTextColor(ILI9341_WHITE);
+    tft.setTextSize(2);
+    tft.setCursor(82, 28);
+    tft.print("CATCH A HEART");
+    const uint16_t color = go ? 0xFB12 : 0xC558;
+    tft.fillCircle(143, 99, 21, color);
+    tft.fillCircle(177, 99, 21, color);
+    tft.fillTriangle(123, 108, 197, 108, 160, 150, color);
+    tft.setCursor(40, 181);
+    switch (phase) {
+    case Phase::Release: tft.print("Lift your finger"); break;
+    case Phase::Wait:    tft.print("Wait for green..."); break;
+    case Phase::Go:      tft.setTextSize(3); tft.setCursor(90, 175); tft.print("TAP NOW!"); break;
+    case Phase::Early:   tft.print("Too soon!"); break;
+    case Phase::Timeout: tft.print("Time is up!"); break;
+    case Phase::Score:   tft.print("Caught in "); tft.print(game.score()); tft.print(" ms"); break;
+    default: break;
     }
+    game.cueDrawn(millis());
+}
 
-    wasTouched = isTouched;
+void updateTouch() {
+    using Action = ReactionGame::Action;
+    const bool down = touch.touched();
+    const uint32_t waitMs = game.phase() == ReactionGame::Phase::Release && !down
+        ? random(1100, 3501) : 0;
+    switch (game.step(millis(), down, waitMs)) {
+    case Action::Boop:
+        startBoop();
+        break;
+    case Action::ReportTouch:
+        // A completed short press is a physical boop. Game taps stay local.
+        SerialProtocol::emitBoopEvent();
+        break;
+    case Action::Draw:
+        booping = false;
+        drawGame();
+        break;
+    case Action::Restore:
+        showActiveMood();
+        break;
+    default: break;
+    }
 }
 
 

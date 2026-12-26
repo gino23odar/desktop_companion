@@ -124,7 +124,28 @@ class ReportingTests(unittest.TestCase):
     def sync(self, **options):
         return ArtworkSynchronizer(self.remote,self.cache,connector=lambda **kw:self.device,clock=lambda:self.now,**options)
 
+    def test_claim_boop_once_with_consent_without_reporting_touch(self):
+        self.remote.claim_boop.side_effect = [True, False]
+        sync = self.sync(receive_boops=True, share_boops=True)
+        sync.step()
+        sync.step()
+        self.remote.claim_boop.assert_called_once()
+        self.now = 4
+        sync.step()
+        self.assertEqual(self.device.calls.count('boop'), 1)
+        self.remote.report.assert_not_called()
+
+    def test_unavailable_boop_api_does_not_disconnect(self):
+        from companion.remote import RemoteError
+        self.remote.claim_boop.side_effect = RemoteError('API HTTP 404')
+        sync = self.sync(receive_boops=True)
+        sync.step()
+        self.assertIs(sync.client, self.device)
+        self.assertNotIn('boop', self.device.calls)
+
     def test_sharing_disabled_by_default(self):
+        self.sync().step()
+        self.remote.claim_boop.assert_not_called()
         sync=self.sync();sync.step();sync.event({'type':'event','event':'boop','source':'touch'});sync.step()
         self.remote.report.assert_not_called()
 
